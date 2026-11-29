@@ -41,11 +41,10 @@ jobs:
 
       - name: Patch inappwebview proguard rule
         run: |
-          f=$(find "$HOME/.pub-cache" -path "*flutter_inappwebview_android*/android/build.gradle" | head -1)
-          echo "target: $f"
-          test -n "$f"
-          sed -i 's/proguard-android\.txt/proguard-android-optimize.txt/g' "$f"
-          grep -n "proguard" "$f" || true
+          set -x
+          find "$HOME/.pub-cache" -type f -name build.gradle -path "*flutter_inappwebview*" \
+            -exec sed -i 's/proguard-android\.txt/proguard-android-optimize\.txt/g' {} \;
+          grep -rn "proguard-android" "$HOME/.pub-cache" --include=build.gradle | head -20 || true
 
       - name: Build APK
         run: flutter build apk --release
