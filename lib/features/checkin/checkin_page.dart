@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../checkin/models.dart';
+import '../../checkin/web_session.dart';
+import 'web_checkin_page.dart';
 import '../../state/app_state.dart';
 
 /// 签到页：列出可签到的账号，手动触发。
@@ -145,12 +147,32 @@ class CheckinPage extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: state.checkinRunning
-                  ? null
-                  : () => state.runCheckin(account.id),
-              child: const Text('签到'),
-            ),
+            if (webCheckinConfigs.containsKey(account.platform))
+              FilledButton.tonal(
+                onPressed: state.checkinRunning
+                    ? null
+                    : () async {
+                        final cfg = webCheckinConfigs[account.platform]!;
+                        final r = await Navigator.of(context)
+                            .push<CheckinResult>(MaterialPageRoute(
+                          builder: (_) => WebCheckinPage(
+                            config: cfg,
+                            title: '网页签到 · ${account.label}',
+                          ),
+                        ));
+                        if (r != null) {
+                          await state.recordCheckinResult(account.id, r);
+                        }
+                      },
+                child: const Text('网页签到'),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: state.checkinRunning
+                    ? null
+                    : () => state.runCheckin(account.id),
+                child: const Text('签到'),
+              ),
           ],
         ),
       ),

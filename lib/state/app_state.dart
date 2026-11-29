@@ -9,6 +9,7 @@ import '../data/repo.dart';
 import '../data/secrets.dart';
 import '../checkin/models.dart';
 import '../checkin/platforms.dart';
+import '../checkin/web_session.dart';
 import '../providers/quota_provider.dart';
 
 /// 一条刷新日志。
@@ -139,7 +140,7 @@ class AppState extends ChangeNotifier {
     if (provider == null && checkin == null) {
       throw StateError('未注册的平台：$platform');
     }
-    if (checkin != null) {
+    if (checkin != null && !webCheckinConfigs.containsKey(platform)) {
       final bad = checkin.validateSecret(secret);
       if (bad != null) throw FormatException(bad);
     }
@@ -260,6 +261,20 @@ class AppState extends ChangeNotifier {
   List<Account> get checkinAccounts => accounts
       .where((a) => checkins.byId(a.platform) != null)
       .toList();
+
+  /// 记录一次外部执行的签到结果（网页会话模式用）。
+  Future<void> recordCheckinResult(String accountId, CheckinResult r) async {
+    checkinResults[accountId] = r;
+    await repo.saveCheckinRun(CheckinRun(
+      id: '${accountId}_${DateTime.now().millisecondsSinceEpoch}',
+      accountId: accountId,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      status: r.status.name,
+      gain: r.gain,
+      message: r.message,
+    ));
+    notifyListeners();
+  }
 
   Future<CheckinResult?> runCheckin(String accountId) async {
     final acc = _find(accountId);

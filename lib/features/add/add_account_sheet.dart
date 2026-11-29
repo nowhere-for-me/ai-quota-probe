@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../checkin/token_capture.dart';
+import '../../checkin/web_session.dart';
 
 import '../../state/app_state.dart';
 import '../../checkin/platforms.dart';
@@ -84,7 +85,9 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
       setState(() => _error = '先选一个平台');
       return;
     }
-    if (secret.isEmpty) {
+    final webMode = _platform != null &&
+        webCheckinConfigs.containsKey(_platform);
+    if (secret.isEmpty && !webMode) {
       setState(() => _error = '把 API Key 粘进来');
       return;
     }
@@ -96,7 +99,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
       await widget.state.addAccount(
         platform: platform,
         label: _label.text.trim().isEmpty ? '默认' : _label.text.trim(),
-        secret: secret,
+        secret: secret.isEmpty && webMode ? 'web-session' : secret,
         baseUrl: _isRelay ? _baseUrl.text.trim() : null,
         quotaPerUnit: _isRelay
             ? (double.tryParse(_quotaPerUnit.text.trim()) ?? 500000)
@@ -154,6 +157,21 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_platform != null && webCheckinConfigs.containsKey(_platform)) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '这个平台的网页凭据是 HttpOnly Cookie，读不出来。'
+                  '可以不填 Key，直接保存，然后在「签到」页用网页会话签到。',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ],
             if (_checkinPlatform != null) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
