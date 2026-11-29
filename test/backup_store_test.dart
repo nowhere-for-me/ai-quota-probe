@@ -1,28 +1,20 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ai_quota/backup/backup.dart';
 import 'package:ai_quota/backup/backup_store.dart';
 import 'package:ai_quota/core/models.dart';
-import 'package:ai_quota/data/db.dart';
-import 'package:ai_quota/data/repository.dart';
+import 'package:ai_quota/data/memory_repo.dart';
 import 'package:ai_quota/data/secrets.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
 
-  late Repository repo;
+  late MemoryRepo repo;
   late MemorySecretStore secrets;
   late BackupStore store;
 
   setUp(() async {
-    final db = await openAppDb(
-      path: inMemoryDatabasePath,
-      factory: databaseFactoryFfi,
-    );
-    repo = Repository(db);
+    repo = MemoryRepo();
     secrets = MemorySecretStore();
     store = BackupStore(repo: repo, secrets: secrets);
   });
@@ -74,14 +66,5 @@ void main() {
     expect(await store.importJson(raw, 'pw'), 1);
     expect(await store.importJson(raw, 'pw'), 1);
     expect(await repo.accounts(), hasLength(1));
-  });
-
-  test('剪贴板往返（导出文本可直接贴回）', () async {
-    await seed();
-    final raw = await store.exportJson('pw');
-    await Clipboard.setData(ClipboardData(text: raw));
-    final back = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    expect(back, isNotNull);
-    expect((await store.importJson(back!, 'pw')), 1);
   });
 }

@@ -1,25 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ai_quota/app.dart';
-import 'package:ai_quota/data/db.dart';
-import 'package:ai_quota/data/repository.dart';
+import 'package:ai_quota/data/memory_repo.dart';
 import 'package:ai_quota/data/secrets.dart';
 import 'package:ai_quota/providers/quota_provider.dart';
 import 'package:ai_quota/state/app_state.dart';
 
 void main() {
-  sqfliteFfiInit();
   late AppState state;
 
   setUp(() async {
-    final db = await openAppDb(
-      path: inMemoryDatabasePath,
-      factory: databaseFactoryFfi,
-    );
     state = AppState(
-      repo: Repository(db),
+      repo: MemoryRepo(),
       secrets: MemorySecretStore(),
       registry: ProviderRegistry(),
     );

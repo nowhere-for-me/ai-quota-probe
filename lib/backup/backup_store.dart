@@ -1,5 +1,5 @@
 import '../core/models.dart';
-import '../data/repository.dart';
+import '../data/repo.dart';
 import '../data/secrets.dart';
 import 'backup.dart';
 
@@ -11,7 +11,7 @@ class BackupStore {
     BackupService? backup,
   }) : _backup = backup ?? BackupService();
 
-  final Repository repo;
+  final Repo repo;
   final SecretStore secrets;
   final BackupService _backup;
 

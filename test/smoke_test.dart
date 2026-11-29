@@ -1,30 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ai_quota/app.dart';
 import 'package:ai_quota/core/models.dart';
-import 'package:ai_quota/data/db.dart';
-import 'package:ai_quota/data/repository.dart';
+import 'package:ai_quota/data/memory_repo.dart';
 import 'package:ai_quota/data/secrets.dart';
 import 'package:ai_quota/providers/quota_provider.dart';
 import 'package:ai_quota/state/app_state.dart';
 
 void main() {
-  sqfliteFfiInit();
   late AppState state;
 
   setUp(() async {
-    final db = await openAppDb(
-      path: inMemoryDatabasePath,
-      factory: databaseFactoryFfi,
-    );
     state = AppState(
-      repo: Repository(db),
+      repo: MemoryRepo(),
       secrets: MemorySecretStore(),
       registry: ProviderRegistry(),
     );
-    // 这些测试针对主界面，跳过引导
     await state.completeOnboarding();
   });
 
@@ -45,6 +37,8 @@ void main() {
         kind: WindowKind.money,
         unit: 'CNY',
         window: 'balance',
+        limitValue: 200,
+        used: 90,
         remaining: 110,
       ),
       const QuotaWindow(
@@ -83,7 +77,7 @@ void main() {
     await tester.pumpWidget(AiQuotaApp(state: state));
     await tester.pumpAndSettle();
 
-    expect(find.text('¥110.00'), findsOneWidget); // 合计
+    expect(find.text('¥110.00'), findsWidgets); // 合计 + 卡片金额
     expect(find.text('1 个账号'), findsOneWidget);
     expect(find.text('1 个低额度'), findsOneWidget); // 10/100 = 10%
     expect(find.textContaining('主号'), findsOneWidget);

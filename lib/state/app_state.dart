@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../backup/backup_store.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
-import '../data/repository.dart';
+import '../data/repo.dart';
 import '../data/secrets.dart';
 import '../providers/quota_provider.dart';
 
@@ -19,7 +19,7 @@ class AppState extends ChangeNotifier {
   })  : _dio = dio ?? Dio(),
         _usdRate = usdRate;
 
-  final Repository repo;
+  final Repo repo;
   final SecretStore secrets;
   final ProviderRegistry registry;
   final Dio _dio;

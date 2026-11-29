@@ -1,21 +1,19 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../core/models.dart';
+import 'repo.dart';
 
-class SnapshotPoint {
-  const SnapshotPoint(this.at, this.value);
-  final int at;
-  final double value;
-}
+export 'repo.dart' show Repo, SnapshotPoint;
 
 /// 所有读写都走这里；UI 不直接碰 SQL。
-class Repository {
+class Repository implements Repo {
   Repository(this.db);
 
   final Database db;
 
   // ---------- 账号 ----------
 
+  @override
   Future<List<Account>> accounts({bool onlyEnabled = false}) async {
     final rows = await db.query(
       'account',
@@ -25,20 +23,24 @@ class Repository {
     return rows.map(Account.fromMap).toList();
   }
 
+  @override
   Future<Account?> account(String id) async {
     final rows = await db.query('account', where: 'id = ?', whereArgs: [id], limit: 1);
     return rows.isEmpty ? null : Account.fromMap(rows.first);
   }
 
+  @override
   Future<void> saveAccount(Account a) async {
     await db.insert('account', a.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  @override
   Future<void> deleteAccount(String id) async {
     // 外键 + ON DELETE CASCADE 会带走它的窗口。
     await db.delete('account', where: 'id = ?', whereArgs: [id]);
   }
 
+  @override
   Future<bool> hasAccount({
     required String platform,
     required String label,
@@ -54,6 +56,7 @@ class Repository {
 
   // ---------- 额度窗口 ----------
 
+  @override
   Future<void> replaceWindows(String accountId, List<QuotaWindow> windows) async {
     await db.transaction((txn) async {
       await txn.delete('quota_window', where: 'account_id = ?', whereArgs: [accountId]);
@@ -64,12 +67,14 @@ class Repository {
     });
   }
 
+  @override
   Future<List<QuotaWindow>> windows(String accountId) async {
     final rows = await db.query('quota_window',
         where: 'account_id = ?', whereArgs: [accountId]);
     return rows.map(QuotaWindow.fromMap).toList();
   }
 
+  @override
   Future<List<QuotaWindow>> allWindows() async {
     final rows = await db.query('quota_window');
     return rows.map(QuotaWindow.fromMap).toList();
@@ -78,6 +83,7 @@ class Repository {
   // ---------- 历史 ----------
 
   /// 同一个窗口 5 分钟内重复写入直接丢弃，避免下拉连点堆数据。
+  @override
   Future<void> appendSnapshot(String windowId, double value, {int? at}) async {
     final now = at ?? DateTime.now().millisecondsSinceEpoch;
     final last = await db.query('snapshot',
@@ -96,6 +102,7 @@ class Repository {
     });
   }
 
+  @override
   Future<List<SnapshotPoint>> history(String windowId, {int days = 30}) async {
     final from = DateTime.now()
         .subtract(Duration(days: days))
@@ -112,6 +119,7 @@ class Repository {
         .toList();
   }
 
+  @override
   Future<int> pruneSnapshots({int days = 30}) async {
     final cutoff =
         DateTime.now().subtract(Duration(days: days)).millisecondsSinceEpoch;
@@ -120,17 +128,20 @@ class Repository {
 
   // ---------- 签到记录 ----------
 
+  @override
   Future<void> saveCheckinRun(CheckinRun run) async {
     await db.insert('checkin_run', run.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  @override
   Future<List<CheckinRun>> recentCheckins({int limit = 50}) async {
     final rows = await db.query('checkin_run',
         orderBy: 'started_at DESC', limit: limit);
     return rows.map(CheckinRun.fromMap).toList();
   }
 
+  @override
   Future<CheckinRun?> lastCheckinToday(String accountId) async {
     final start = DateTime.now();
     final dayStart = DateTime(start.year, start.month, start.day)
@@ -145,17 +156,20 @@ class Repository {
 
   // ---------- 设置 ----------
 
+  @override
   Future<String?> setting(String key) async {
     final rows = await db.query('settings',
         where: 'key = ?', whereArgs: [key], limit: 1);
     return rows.isEmpty ? null : rows.first['value'] as String;
   }
 
+  @override
   Future<void> setSetting(String key, String value) async {
     await db.insert('settings', {'key': key, 'value': value},
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  @override
   Future<Map<String, String>> allSettings() async {
     final rows = await db.query('settings');
     return {for (final r in rows) r['key'] as String: r['value'] as String};

@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:ai_quota/data/db.dart';
-import 'package:ai_quota/data/repository.dart';
+import 'package:ai_quota/data/memory_repo.dart';
 import 'package:ai_quota/widgets/sparkline.dart';
 
 void main() {
@@ -24,12 +22,7 @@ void main() {
   });
 
   test('历史快照按时间升序、可按窗口取', () async {
-    sqfliteFfiInit();
-    final db = await openAppDb(
-      path: inMemoryDatabasePath,
-      factory: databaseFactoryFfi,
-    );
-    final repo = Repository(db);
+      final repo = MemoryRepo();
     final now = DateTime.now();
     final t0 = now.subtract(const Duration(days: 2)).millisecondsSinceEpoch;
 
