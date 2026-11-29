@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../backup/backup_store.dart';
 import '../core/errors.dart';
+import '../core/valuation.dart';
 import '../core/models.dart';
 import '../data/repo.dart';
 import '../data/secrets.dart';
@@ -67,6 +68,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 用户覆盖过的积分单价（平台 → 元/积分），来自设置。
+  Map<String, double> creditRates = {};
+
+  Future<void> setCreditRate(String platform, double? cnyPerUnit) async {
+    if (cnyPerUnit == null) {
+      creditRates = {...creditRates}..remove(platform);
+      await repo.setSetting('rate.$platform', '');
+    } else {
+      creditRates = {...creditRates, platform: cnyPerUnit};
+      await repo.setSetting('rate.$platform', '$cnyPerUnit');
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadRates() async {
+    final all = await repo.allSettings();
+    final map = <String, double>{};
+    for (final e in all.entries) {
+      if (!e.key.startsWith('rate.')) continue;
+      final v = double.tryParse(e.value);
+      if (v != null && v > 0) map[e.key.substring(5)] = v;
+    }
+    creditRates = map;
+  }
+
   List<Account> accounts = const [];
   Map<String, List<QuotaWindow>> windowsByAccount = const {};
   bool onboarded = false;
@@ -94,6 +120,7 @@ class AppState extends ChangeNotifier {
     }
     windowsByAccount = map;
     onboarded = (await repo.setting('onboarded')) == '1';
+    await _loadRates();
     lastRefreshAt = int.tryParse(await repo.setting('last_refresh_at') ?? '');
     notifyListeners();
   }
@@ -345,9 +372,37 @@ class AppState extends ChangeNotifier {
     return sum + (w.unit == 'USD' ? v * _usdRate : v);
   });
 
-  /// 积分只在同单位内相加没意义，这里给「有几种积分」的概况。
+  /// 积分类窗口（需要折算成钱才能进合计）。
   List<QuotaWindow> get creditWindows =>
       allWindows.where((w) => w.kind == WindowKind.credits).toList();
+
+  /// 某个积分窗口折算成人民币。
+  double estimateFor(QuotaWindow w) {
+    final v = w.remaining;
+    if (v == null) return 0;
+    return creditsToCny(v, platform: _platformOf(w.accountId), rates: creditRates);
+  }
+
+  String _platformOf(String accountId) {
+    for (final a in accounts) {
+      if (a.id == accountId) return a.platform;
+    }
+    return '*';
+  }
+
+  /// 纯余额（钱），不含估算。
+  double get balanceCny => moneyCny;
+
+  /// 积分折算出来的估值（≈）。
+  double get estimatedCny =>
+      creditWindows.fold<double>(0, (sum, w) => sum + estimateFor(w));
+
+  /// 合计 = 余额 + 估算。UI 上必须把两者分开标注。
+  double get totalCny => balanceCny + estimatedCny;
+
+  /// 把签到获得的积分换算成钱（用于在签到结果旁标注）。
+  double gainToCny(String platform, double? gain) =>
+      gain == null ? 0 : creditsToCny(gain, platform: platform, rates: creditRates);
 
 
 }

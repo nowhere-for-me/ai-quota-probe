@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../backup/backup.dart';
+import '../../core/valuation.dart';
 import '../logs/log_panel_page.dart';
 
 import '../../state/app_state.dart';
@@ -34,6 +35,14 @@ class SettingsPage extends StatelessWidget {
             subtitle: const Text('30 天'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _todo(context, '历史保留'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.calculate_outlined),
+            title: const Text('积分估值'),
+            subtitle: Text(
+                '${state.creditRates.length} 个自定义单价 · 其余用默认值'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openRates(context),
           ),
           const Divider(),
           const _SectionHeader('数据'),
@@ -180,6 +189,15 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+  Future<void> _openRates(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _RateSheet(state: state),
+    );
+  }
+
   void _todo(BuildContext context, String name) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$name 还没实现')),
@@ -202,5 +220,75 @@ class _SectionHeader extends StatelessWidget {
             ),
       ),
     );
+  }
+}
+
+/// 积分单价编辑：默认值与来源一并展示，避免「这个数字哪来的」。
+class _RateSheet extends StatelessWidget {
+  const _RateSheet({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final platforms = {...defaultRates.keys, ...state.creditRates.keys}.toList();
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('积分估值', style: t.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('同一平台不同套餐单价差 2~3 倍，这里的值只用于估算。',
+                style: t.textTheme.bodySmall),
+            const SizedBox(height: 12),
+            for (final p in platforms)
+              Builder(builder: (ctx) {
+                final info = rateInfoFor(p, rates: state.creditRates);
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(p),
+                  subtitle: Text('${info.source}'),
+                  trailing: Text('¥${info.rate}',
+                      style: t.textTheme.titleSmall),
+                  onTap: () => _edit(context, p, info.rate),
+                );
+              }),
+            const SizedBox(height: 8),
+            Text(
+              '默认值来源：WorkBuddy 高级版 ¥140/9000 积分；Trae Pro ¥89/4000 积分。',
+              style: t.textTheme.labelSmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _edit(BuildContext context, String platform, double current) async {
+    final c = TextEditingController(text: '$current');
+    final v = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$platform 单价'),
+        content: TextField(
+          controller: c,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: '元 / 积分',
+            helperText: '留空表示恢复默认值',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, double.tryParse(c.text.trim())),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (v != null) await state.setCreditRate(platform, v > 0 ? v : null);
   }
 }

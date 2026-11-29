@@ -137,6 +137,7 @@ class CheckinPage extends StatelessWidget {
                         ? '还没点过'
                         : '${result.status.label}'
                             '${result.gain != null ? ' +${result.gain!.toStringAsFixed(0)}' : ''}'
+                            '${result.gain != null ? '（≈¥${state.gainToCny(account.platform, result.gain).toStringAsFixed(2)}）' : ''}'
                             '${result.message != null ? ' · ${result.message}' : ''}',
                     style: t.textTheme.labelSmall?.copyWith(color: color),
                   ),

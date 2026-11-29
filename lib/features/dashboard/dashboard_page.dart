@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/valuation.dart';
 import '../../providers/registry.dart';
 import '../../state/app_state.dart';
 import '../../widgets/motion.dart';
@@ -138,7 +139,8 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final money = state.moneyCny;
+    final money = state.totalCny;
+    final estimated = state.estimatedCny;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -160,8 +162,12 @@ class _Summary extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
-                Text('美元按 ${state.usdRate} 折算',
-                    style: t.textTheme.labelSmall),
+                Text(
+                  estimated > 0
+                      ? '含积分估值 ≈¥${estimated.toStringAsFixed(2)} · 美元按 ${state.usdRate}'
+                      : '美元按 ${state.usdRate} 折算',
+                  style: t.textTheme.labelSmall,
+                ),
               ],
             ),
           ),
@@ -264,6 +270,14 @@ class _AccountCard extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
+              if (primary.kind == WindowKind.credits) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '≈ ¥${state.estimateFor(primary).toStringAsFixed(2)}'
+                  '（${rateInfoFor(account.platform, rates: state.creditRates).rate} 元/积分）',
+                  style: t.textTheme.labelSmall,
+                ),
+              ],
               if (primary.remainingRatio != null) ...[
                 const SizedBox(height: 8),
                 ClipRRect(
