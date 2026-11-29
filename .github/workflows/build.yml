@@ -39,6 +39,14 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
+      - name: Patch inappwebview proguard rule
+        run: |
+          f=$(find "$HOME/.pub-cache" -path "*flutter_inappwebview_android*/android/build.gradle" | head -1)
+          echo "target: $f"
+          test -n "$f"
+          sed -i 's/proguard-android\.txt/proguard-android-optimize.txt/g' "$f"
+          grep -n proguard "$f"
+
       - name: Build APK
         run: flutter build apk --release
 
