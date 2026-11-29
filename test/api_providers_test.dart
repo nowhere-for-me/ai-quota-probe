@@ -109,14 +109,15 @@ void main() {
     });
   });
 
-  test('默认注册表有 4 个平台且不重复', () {
+  test('默认注册表有 5 个平台且不重复', () {
     final r = buildDefaultRegistry();
-    expect(r.length, 4);
+    expect(r.length, 5);
+    expect(r.byId('relay'), isNotNull);
     expect(r.byId('deepseek')!.displayName, 'DeepSeek');
     expect(r.byId('kimi'), isNotNull);
     expect(r.byId('siliconflow'), isNotNull);
     expect(r.byId('openrouter'), isNotNull);
-    for (final p in r.all) {
+    for (final p in r.all.where((p) => p.id != 'relay')) {
       expect(p.windowHints, isNotEmpty);
       expect(p.authKind, AuthKind.apiKey);
     }

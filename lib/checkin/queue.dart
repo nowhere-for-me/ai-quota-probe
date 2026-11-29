@@ -12,12 +12,14 @@ class CheckinQueue {
 
   void cancel() => _cancelled = true;
 
+  /// 开始新一批之前显式复位；取消是粘性的，不会被 runAll 悄悄清掉。
+  void reset() => _cancelled = false;
+
   /// 依次执行；取消后剩余任务标记为 cancelled（不跳过记录，用户要看到）。
   Future<List<CheckinResult>> runAll(
     List<CheckinTask> tasks, {
     void Function(int index, CheckinResult result)? onProgress,
   }) async {
-    _cancelled = false;
     final results = <CheckinResult>[];
     for (var i = 0; i < tasks.length; i++) {
       if (_cancelled) {

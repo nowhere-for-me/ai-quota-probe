@@ -34,6 +34,7 @@ class Account {
     required this.secretRef,
     this.baseUrl,
     this.region,
+    this.quotaPerUnit,
     this.enabled = true,
     this.sortIndex = 0,
     this.lastOkAt,
@@ -49,6 +50,9 @@ class Account {
   final String secretRef;
   final String? baseUrl;
   final String? region;
+
+  /// 仅中转站使用：多少 quota 记作 1 美元（new-api 默认 500000）。
+  final double? quotaPerUnit;
   final bool enabled;
   final int sortIndex;
   final int? lastOkAt;
@@ -65,6 +69,7 @@ class Account {
         secretRef: secretRef,
         baseUrl: baseUrl,
         region: region,
+        quotaPerUnit: quotaPerUnit,
         enabled: enabled ?? this.enabled,
         sortIndex: sortIndex,
         lastOkAt: lastOkAt ?? this.lastOkAt,
@@ -78,6 +83,7 @@ class Account {
         'auth_kind': authKindName(authKind),
         'base_url': baseUrl,
         'region': region,
+        'quota_per_unit': quotaPerUnit,
         'secret_ref': secretRef,
         'enabled': enabled ? 1 : 0,
         'sort_index': sortIndex,
@@ -93,6 +99,7 @@ class Account {
         secretRef: m['secret_ref'] as String,
         baseUrl: m['base_url'] as String?,
         region: m['region'] as String?,
+        quotaPerUnit: (m['quota_per_unit'] as num?)?.toDouble(),
         enabled: (m['enabled'] as int? ?? 1) == 1,
         sortIndex: m['sort_index'] as int? ?? 0,
         lastOkAt: m['last_ok_at'] as int?,

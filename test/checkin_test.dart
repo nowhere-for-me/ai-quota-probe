@@ -22,7 +22,7 @@ class FakeAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) {
-    calls.add(options.path);
+    calls.add(Uri.parse(options.path).path);
     return handler(options);
   }
 
@@ -134,7 +134,7 @@ void main() {
     test('按顺序执行，取消后剩余标记 cancelled', () async {
       final order = <String>[];
       final adapter = FakeAdapter((req) async {
-        order.add(req.path);
+        order.add(Uri.parse(req.path).path);
         return jsonBody({'data': {'checkedToday': false, 'credits': 1}});
       });
       final runner = CheckinRunner(dioWith(adapter));
@@ -158,7 +158,7 @@ void main() {
       expect(order, ['/a', '/b', '/a', '/b', '/a', '/b']);
     });
 
-    test('开跑前取消 → 全部 cancelled，且不发请求', () async {
+    test('取消是粘性的：开跑前取消 → 全部 cancelled，且不发请求', () async {
       final adapter = FakeAdapter((_) async => jsonBody({}));
       final queue = CheckinQueue(CheckinRunner(dioWith(adapter)));
       queue.cancel();
@@ -172,6 +172,19 @@ void main() {
       ]);
       expect(results.single.status, CheckinStatus.cancelled);
       expect(adapter.calls, isEmpty);
+
+      // reset 之后可以重新跑
+      queue.reset();
+      final again = await queue.runAll([
+        CheckinTask(
+          id: 'x',
+          platform: 'm',
+          baseUrl: 'https://m',
+          steps: const [CheckinStep(op: 'get', path: '/x')],
+        ),
+      ]);
+      expect(again.single.status, CheckinStatus.ok);
+      expect(adapter.calls.length, 1);
     });
   });
 }

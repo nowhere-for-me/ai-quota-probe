@@ -2,7 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// 表结构。改动必须同步 `schemaVersion` 与 `_migrate`。
-const schemaVersion = 1;
+const schemaVersion = 2;
 
 const _createTables = <String>[
   '''
@@ -13,6 +13,7 @@ const _createTables = <String>[
     auth_kind TEXT NOT NULL,
     base_url TEXT,
     region TEXT,
+    quota_per_unit REAL,
     secret_ref TEXT NOT NULL,
     enabled INTEGER NOT NULL DEFAULT 1,
     sort_index INTEGER NOT NULL DEFAULT 0,
@@ -80,7 +81,10 @@ Future<Database> openAppDb({
         }
       },
       onUpgrade: (db, from, to) async {
-        // 破坏性变更一律「建新表 → 迁数据 → 删旧表」，不原地改列。
+        // 加列是安全的；破坏性变更仍走「建新表 → 迁数据 → 删旧表」。
+        if (from < 2) {
+          await db.execute('ALTER TABLE account ADD COLUMN quota_per_unit REAL');
+        }
       },
     ),
   );
