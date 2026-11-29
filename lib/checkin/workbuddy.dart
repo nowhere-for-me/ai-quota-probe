@@ -20,6 +20,9 @@ class WorkBuddyCheckin implements CheckinPlatform {
   @override
   bool get verified => false;
 
+  @override
+  String get loginUrl => 'https://www.codebuddy.cn/';
+
   static const _cnHost = 'www.codebuddy.cn';
   static const _intlHost = 'www.codebuddy.ai';
   static const _ua = 'CLI/2.108.1 CodeBuddy/2.108.1';

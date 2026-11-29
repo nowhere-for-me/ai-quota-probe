@@ -25,6 +25,9 @@ class TraeCheckin implements CheckinPlatform {
   @override
   bool get verified => false;
 
+  @override
+  String get loginUrl => 'https://www.trae.cn/';
+
   static const _api = 'https://api.trae.cn';
   static const _statusUrl = '$_api/trae/api/v2/ug/checkin_credits/status';
   static const _claimUrl = '$_api/trae/api/v2/ug/checkin_credits/claim';

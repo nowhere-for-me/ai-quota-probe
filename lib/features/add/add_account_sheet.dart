@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../checkin/token_capture.dart';
+
 import '../../state/app_state.dart';
 import '../../checkin/platforms.dart';
+import '../../checkin/platform.dart';
+import '../login/web_login_page.dart';
 import '../dashboard/dashboard_page.dart' show platformOptions;
 
 Future<void> showAddAccountSheet(BuildContext context, AppState state) {
@@ -36,6 +40,33 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   String? _error;
 
   bool get _isRelay => _platform == 'relay';
+
+  CheckinPlatform? get _checkinPlatform {
+    final id = _platform;
+    if (id == null) return null;
+    return CheckinPlatforms().byId(id);
+  }
+
+  Future<void> _loginAndFill() async {
+    final cp = _checkinPlatform;
+    if (cp == null) return;
+    final cred = await Navigator.of(context).push<CapturedCredential>(
+      MaterialPageRoute<CapturedCredential>(
+        builder: (_) => WebLoginPage(
+          platform: cp.displayName,
+          loginUrl: cp.loginUrl,
+        ),
+      ),
+    );
+    if (cred == null || !mounted) return;
+    setState(() {
+      _secret.text = cred.token;
+      _error = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已填入凭据（来源：${cred.from}）')),
+    );
+  }
 
   @override
   void dispose() {
@@ -123,6 +154,14 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_checkinPlatform != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _loginAndFill,
+                icon: const Icon(Icons.login, size: 18),
+                label: Text('在 App 内登录 ${_checkinPlatform!.displayName}'),
+              ),
+            ],
             TextField(
               controller: _secret,
               obscureText: true,

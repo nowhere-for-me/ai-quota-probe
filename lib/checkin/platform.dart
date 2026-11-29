@@ -20,6 +20,9 @@ abstract class CheckinPlatform {
   /// 是否已经用真实账号验证过。未验证的会在 UI 上明确标注。
   bool get verified;
 
+  /// 网页登录入口（用于 App 内 WebView 登录并抓取凭据）。
+  String get loginUrl;
+
   /// 本地快速校验凭据形状（不发网络请求）。返回 null 表示通过，否则返回原因。
   String? validateSecret(String secret);
 
