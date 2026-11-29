@@ -77,6 +77,29 @@ void main() {
     expect(r.credentials, hasLength(1));
   });
 
+  test('带来源前缀的键，来源标签不重复叠加', () {
+    final t = fakeJwt('pre');
+    final r = analyzeCapture(
+      storage: {'sessionStorage.kc-token': '{"access_token":"$t"}'},
+      cookieHeader: '',
+    );
+    expect(r.credentials.first.from, 'sessionStorage.kc-token');
+  });
+
+  test('sessionStorage 里的 Keycloak token 能被识别', () {
+    final t = fakeJwt('kc');
+    // keycloak-js 会把整个 token 对象塞进一个键
+    final r = analyzeCapture(
+      storage: {
+        'sessionStorage.keycloak-token':
+            '{"access_token":"$t","refresh_token":"rt-1","expires_in":300}',
+      },
+      cookieHeader: '',
+    );
+    expect(r.credentials.map((c) => c.token), contains(t));
+    expect(r.credentials.first.refreshToken, 'rt-1');
+  });
+
   test('候选上限 10 条', () {
     final storage = {
       for (var i = 0; i < 20; i++) 'token_$i': fakeJwt('p$i'),

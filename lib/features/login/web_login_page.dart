@@ -30,20 +30,44 @@ class _WebLoginPageState extends State<WebLoginPage> {
   Future<void> _scan() async {
     setState(() => _scanning = true);
     try {
-      final storage = await _readLocalStorage();
+      final storage = await _readStorages();
       final cookie = await _readCookies();
       final result = analyzeCapture(storage: storage, cookieHeader: cookie);
 
       if (!mounted) return;
       if (result.credentials.isEmpty) {
         setState(() => _scanning = false);
+        final keys = await _dumpKeys();
+        if (!mounted) return;
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('没识别到凭据'),
-            content: const Text(
-              '可能是还没登录完成，或者这个站点把 token 存在别处。\n'
-              '先确认页面已经进到「已登录」状态，再点一次。',
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '先确认页面已经进到「已登录」状态，再点一次。\n'
+                    '如果还是没有，下面是页面里的存储键（只列键名与长度）：',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  if (keys.isEmpty)
+                    const Text('读不到任何存储键（可能是 HttpOnly Cookie 或跨域 iframe）',
+                        style: TextStyle(fontSize: 12))
+                  else
+                    ...keys.entries.map((e) => Text(
+                          '${e.key}  (${e.value} 字符)',
+                          style: const TextStyle(
+                              fontFamily: 'monospace', fontSize: 11),
+                        )),
+                  const SizedBox(height: 10),
+                  const Text('把这段发给我，我就能定位 token 存在哪。',
+                      style: TextStyle(fontSize: 12)),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -61,22 +85,58 @@ class _WebLoginPageState extends State<WebLoginPage> {
     }
   }
 
-  Future<Map<String, String>> _readLocalStorage() async {
-    final raw = await _controller?.evaluateJavascript(
-      source: 'JSON.stringify(Object.fromEntries(Object.entries(localStorage)))',
-    );
-    if (raw == null) return {};
-    final decoded = raw.toString();
-    if (decoded.trim().isEmpty || decoded == 'null') return {};
-    try {
-      final map = jsonDecode(decoded);
-      if (map is! Map) return {};
-      return {
-        for (final e in map.entries) e.key.toString(): '${e.value}',
-      };
-    } catch (_) {
-      return {};
+  /// 同时读 localStorage 与 sessionStorage。
+  ///
+  /// Keycloak 系的网页（WorkBuddy 就是）默认把 token 放在 sessionStorage，
+  /// 只读 localStorage 会一无所获。
+  Future<Map<String, String>> _readStorages() async {
+    final out = <String, String>{};
+    for (final (label, expr) in const [
+      ('localStorage', 'localStorage'),
+      ('sessionStorage', 'sessionStorage'),
+    ]) {
+      final raw = await _controller?.evaluateJavascript(
+        source:
+            'JSON.stringify(Object.fromEntries(Object.entries($expr)))',
+      );
+      if (raw == null) continue;
+      final decoded = raw.toString();
+      if (decoded.trim().isEmpty || decoded == 'null') continue;
+      try {
+        final map = jsonDecode(decoded);
+        if (map is! Map) continue;
+        for (final e in map.entries) {
+          out['$label.${e.key}'] = '${e.value}';
+        }
+      } catch (_) {}
     }
+    return out;
+  }
+
+  /// 诊断：只列键名与长度，不泄露值。
+  Future<Map<String, int>> _dumpKeys() async {
+    final raw = await _controller?.evaluateJavascript(source: '''
+(function(){
+  const out = {};
+  for (const [name, store] of [['localStorage', localStorage], ['sessionStorage', sessionStorage]]) {
+    try {
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        out[name + '.' + k] = (store.getItem(k) || '').length;
+      }
+    } catch (e) {}
+  }
+  return JSON.stringify(out);
+})()
+''');
+    if (raw == null) return {};
+    try {
+      final m = jsonDecode(raw.toString());
+      if (m is Map) {
+        return {for (final e in m.entries) e.key.toString(): (e.value as num).toInt()};
+      }
+    } catch (_) {}
+    return {};
   }
 
   Future<String> _readCookies() async {

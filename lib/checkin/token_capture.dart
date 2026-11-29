@@ -72,6 +72,15 @@ String _short(String s) =>
   final cookies = parseCookies(cookieHeader);
   final merged = <String, String>{...cookies, ...storage};
 
+  /// 键可能带来源前缀（`sessionStorage.xxx`），来源标签要如实反映。
+  final storageKeys = storage.keys.toSet();
+  String sourceOf(String key) {
+    if (key.startsWith('localStorage.')) return key;
+    if (key.startsWith('sessionStorage.')) return key;
+    if (storageKeys.contains(key)) return 'localStorage.$key';
+    return 'Cookie.$key';
+  }
+
   // 设备号：优先取键名匹配且值是数字/短串的
   String? deviceId;
   for (final e in merged.entries) {
@@ -85,10 +94,23 @@ String _short(String s) =>
   }
 
   String? refresh;
+  // 1) 独立的 refreshToken 键
   for (final e in merged.entries) {
     if (_refreshKeyRe.hasMatch(e.key) && e.value.isNotEmpty) {
       refresh = e.value.trim().replaceAll('"', '');
       break;
+    }
+  }
+  // 2) 有的平台把整个 token 对象塞进一个键，refresh_token 在 JSON 值里
+  if (refresh == null) {
+    final re = RegExp(r'"refresh[_-]?token"\s*:\s*"([^"]+)"',
+        caseSensitive: false);
+    for (final v in merged.values) {
+      final m = re.firstMatch(v);
+      if (m != null) {
+        refresh = m.group(1);
+        break;
+      }
     }
   }
 
@@ -107,15 +129,13 @@ String _short(String s) =>
   for (final e in merged.entries) {
     if (RegExp(r'token|auth|jwt|bearer', caseSensitive: false)
         .hasMatch(e.key)) {
-      add('${storage.containsKey(e.key) ? 'localStorage' : 'Cookie'}.${e.key}',
-          e.value);
+      add(sourceOf(e.key), e.value);
     }
   }
   // 2) 其余字段里藏着的（有的平台把 JSON 整串塞一个键）
   for (final e in merged.entries) {
     if (e.value.length < 40) continue;
-    add('${storage.containsKey(e.key) ? 'localStorage' : 'Cookie'}.${e.key}',
-        e.value);
+    add(sourceOf(e.key), e.value);
   }
 
   // 去重 + 截断
