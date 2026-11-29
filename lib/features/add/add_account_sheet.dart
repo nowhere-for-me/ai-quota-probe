@@ -28,14 +28,20 @@ class AddAccountSheet extends StatefulWidget {
 class _AddAccountSheetState extends State<AddAccountSheet> {
   final _label = TextEditingController(text: '主号');
   final _secret = TextEditingController();
+  final _baseUrl = TextEditingController();
+  final _quotaPerUnit = TextEditingController(text: '500000');
   String? _platform;
   bool _busy = false;
   String? _error;
+
+  bool get _isRelay => _platform == 'relay';
 
   @override
   void dispose() {
     _label.dispose();
     _secret.dispose();
+    _baseUrl.dispose();
+    _quotaPerUnit.dispose();
     super.dispose();
   }
 
@@ -59,6 +65,10 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
         platform: platform,
         label: _label.text.trim().isEmpty ? '默认' : _label.text.trim(),
         secret: secret,
+        baseUrl: _isRelay ? _baseUrl.text.trim() : null,
+        quotaPerUnit: _isRelay
+            ? (double.tryParse(_quotaPerUnit.text.trim()) ?? 500000)
+            : null,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -120,6 +130,32 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                 isDense: true,
               ),
             ),
+            if (_isRelay) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _baseUrl,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'Base URL',
+                  hintText: 'https://api.example.com',
+                  helperText: '中转站根地址，不带结尾斜杠',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _quotaPerUnit,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: '额度换算系数',
+                  helperText: '多少 quota 记作 1 美元；new-api 默认 500000',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: TextStyle(color: t.colorScheme.error)),

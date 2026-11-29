@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models.dart';
 import '../../providers/registry.dart';
 import '../../widgets/motion.dart';
 import '../../state/app_state.dart';
@@ -234,7 +235,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
       );
 
   Widget _platforms() {
-    final options = buildDefaultRegistry().all;
+    // 中转站要填 baseURL，引导里不列，等进 App 后从「添加平台」加。
+    final options = buildDefaultRegistry()
+        .all
+        .where((p) => p.authKind != AuthKind.relay)
+        .toList();
     return _pad(
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,

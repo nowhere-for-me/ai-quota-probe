@@ -65,9 +65,18 @@ class AppState extends ChangeNotifier {
     required String platform,
     required String label,
     required String secret,
+    String? baseUrl,
+    double? quotaPerUnit,
   }) async {
     final provider = registry.byId(platform);
     if (provider == null) throw StateError('未注册的平台：$platform');
+    if (provider.authKind == AuthKind.relay) {
+      final b = baseUrl?.trim() ?? '';
+      if (b.isEmpty) throw const FormatException('中转站需要填 base URL');
+      if (!b.startsWith('http://') && !b.startsWith('https://')) {
+        throw const FormatException('base URL 要以 http(s):// 开头');
+      }
+    }
     final id = '${platform}_${DateTime.now().millisecondsSinceEpoch}';
     final ref = 'secret_$id';
     await secrets.write(ref, secret);
@@ -77,6 +86,8 @@ class AppState extends ChangeNotifier {
       label: label,
       authKind: provider.authKind,
       secretRef: ref,
+      baseUrl: baseUrl?.trim().replaceAll(RegExp(r'/+$'), ''),
+      quotaPerUnit: quotaPerUnit,
     ));
     await load();
     await refreshAccount(id);
