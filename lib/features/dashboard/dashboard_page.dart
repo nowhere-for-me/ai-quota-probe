@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../providers/registry.dart';
 import '../../state/app_state.dart';
+import '../detail/detail_page.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key, required this.state, this.onAdd});
@@ -161,6 +162,19 @@ class _AccountCard extends StatelessWidget {
                       style: t.textTheme.titleSmall),
                 ),
                 _StatusDot(status: account.status),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: '详情',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DetailPage(
+                        state: state,
+                        accountId: account.id,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: '删除',
