@@ -38,6 +38,9 @@ class AppState extends ChangeNotifier {
   List<Account> accounts = const [];
   Map<String, List<QuotaWindow>> windowsByAccount = const {};
   bool onboarded = false;
+
+  /// 上次成功刷新的时间戳（持久化，重启后仍有效）。
+  int? lastRefreshAt;
   bool loading = false;
   DateTime? lastRefresh;
   String? lastError;
@@ -52,6 +55,7 @@ class AppState extends ChangeNotifier {
     }
     windowsByAccount = map;
     onboarded = (await repo.setting('onboarded')) == '1';
+    lastRefreshAt = int.tryParse(await repo.setting('last_refresh_at') ?? '');
     notifyListeners();
   }
 
@@ -94,6 +98,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 是否需要自动刷新：没有缓存、或有账号从没取到过、或缓存超过 5 分钟。
+  bool get needsRefresh {
+    if (accounts.isEmpty) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final at = lastRefreshAt;
+    if (at == null || now - at > const Duration(minutes: 5).inMilliseconds) {
+      return true;
+    }
+    return accounts.any((a) => (windowsByAccount[a.id] ?? const []).isEmpty);
+  }
+
   Future<void> refreshAll() async {
     loading = true;
     lastError = null;
@@ -103,6 +118,8 @@ class AppState extends ChangeNotifier {
     }
     loading = false;
     lastRefresh = DateTime.now();
+    lastRefreshAt = lastRefresh!.millisecondsSinceEpoch;
+    await repo.setSetting('last_refresh_at', '$lastRefreshAt');
     notifyListeners();
   }
 

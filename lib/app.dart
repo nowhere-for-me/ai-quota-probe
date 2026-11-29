@@ -45,6 +45,15 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   @override
+  void initState() {
+    super.initState();
+    // 「打开 App 自动刷新」：有账号且缓存为空/过期时，首帧后自己拉一次。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.state.needsRefresh) widget.state.refreshAll();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
