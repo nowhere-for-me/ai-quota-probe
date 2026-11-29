@@ -6,6 +6,8 @@ import '../core/errors.dart';
 import '../core/models.dart';
 import '../data/repo.dart';
 import '../data/secrets.dart';
+import '../checkin/models.dart';
+import '../checkin/platforms.dart';
 import '../providers/quota_provider.dart';
 
 /// 一条刷新日志。
@@ -35,14 +37,23 @@ class AppState extends ChangeNotifier {
     required this.repo,
     required this.secrets,
     required this.registry,
+    CheckinPlatforms? checkins,
     Dio? dio,
     double usdRate = 7.2,
-  })  : _dio = dio ?? Dio(),
+  })  : checkins = checkins ?? CheckinPlatforms(),
+        _dio = dio ?? Dio(),
         _usdRate = usdRate;
 
   final Repo repo;
   final SecretStore secrets;
   final ProviderRegistry registry;
+
+  /// 签到平台（与额度 provider 分开）。
+  final CheckinPlatforms checkins;
+
+  /// 最近一次签到结果，按账号。
+  final Map<String, CheckinResult> checkinResults = {};
+  bool checkinRunning = false;
   final Dio _dio;
 
   /// 备份服务（导出/导入都走它）。
@@ -97,8 +108,15 @@ class AppState extends ChangeNotifier {
     double? quotaPerUnit,
   }) async {
     final provider = registry.byId(platform);
-    if (provider == null) throw StateError('未注册的平台：$platform');
-    if (provider.authKind == AuthKind.relay) {
+    final checkin = checkins.byId(platform);
+    if (provider == null && checkin == null) {
+      throw StateError('未注册的平台：$platform');
+    }
+    if (checkin != null) {
+      final bad = checkin.validateSecret(secret);
+      if (bad != null) throw FormatException(bad);
+    }
+    if (provider?.authKind == AuthKind.relay) {
       final b = baseUrl?.trim() ?? '';
       if (b.isEmpty) throw const FormatException('中转站需要填 base URL');
       if (!b.startsWith('http://') && !b.startsWith('https://')) {
@@ -112,7 +130,7 @@ class AppState extends ChangeNotifier {
       id: id,
       platform: platform,
       label: label,
-      authKind: provider.authKind,
+      authKind: provider?.authKind ?? AuthKind.apiKey,
       secretRef: ref,
       baseUrl: baseUrl?.trim().replaceAll(RegExp(r'/+$'), ''),
       quotaPerUnit: quotaPerUnit,
@@ -209,6 +227,51 @@ class AppState extends ChangeNotifier {
       if (a.id == id) return a;
     }
     return null;
+  }
+
+  /// 可签到的账号。
+  List<Account> get checkinAccounts => accounts
+      .where((a) => checkins.byId(a.platform) != null)
+      .toList();
+
+  Future<CheckinResult?> runCheckin(String accountId) async {
+    final acc = _find(accountId);
+    if (acc == null) return null;
+    final platform = checkins.byId(acc.platform);
+    if (platform == null) return null;
+    final secret = await secrets.read(acc.secretRef) ?? '';
+    CheckinResult result;
+    try {
+      result = await platform.run(_dio, acc, secret);
+    } on Object catch (e) {
+      result = CheckinResult(CheckinStatus.failed, message: '$e');
+    }
+    checkinResults[acc.id] = result;
+    await repo.saveCheckinRun(CheckinRun(
+      id: '${acc.id}_${DateTime.now().millisecondsSinceEpoch}',
+      accountId: acc.id,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      status: result.status.name,
+      gain: result.gain,
+      message: result.message,
+    ));
+    notifyListeners();
+    return result;
+  }
+
+  /// 全部签到：严格串行，一个平台一个平台来。
+  Future<void> runAllCheckins() async {
+    if (checkinRunning) return;
+    checkinRunning = true;
+    notifyListeners();
+    try {
+      for (final a in checkinAccounts) {
+        await runCheckin(a.id);
+      }
+    } finally {
+      checkinRunning = false;
+      notifyListeners();
+    }
   }
 
   void _log(

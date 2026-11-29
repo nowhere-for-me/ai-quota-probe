@@ -65,7 +65,7 @@ void main() {
 
     await tester.tap(find.text('签到').last);
     await tester.pumpAndSettle();
-    expect(find.text('还没有可签到的平台'), findsOneWidget);
+    expect(find.text('还没有可签到的账号'), findsOneWidget);
 
     await tester.tap(find.text('设置').last);
     await tester.pumpAndSettle();

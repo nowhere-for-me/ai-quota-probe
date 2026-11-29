@@ -63,7 +63,7 @@ class _AppShellState extends State<AppShell> {
             state: widget.state,
             onAdd: () => showAddAccountSheet(context, widget.state),
           ),
-          const CheckinPage(),
+          CheckinPage(state: widget.state),
           SettingsPage(state: widget.state),
         ],
       ),

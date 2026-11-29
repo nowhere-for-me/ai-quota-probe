@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/app_state.dart';
+import '../../checkin/platforms.dart';
 import '../dashboard/dashboard_page.dart' show platformOptions;
 
 Future<void> showAddAccountSheet(BuildContext context, AppState state) {
@@ -81,7 +82,11 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final options = platformOptions();
+    final options = [
+      ...platformOptions(),
+      for (final c in CheckinPlatforms().all)
+        (id: c.provider, name: '${c.displayName}（签到）', ready: true),
+    ];
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -124,8 +129,8 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               autocorrect: false,
               enableSuggestions: false,
               decoration: const InputDecoration(
-                labelText: 'API Key',
-                helperText: '只存在这台手机的 Keystore 里，不会上传',
+                labelText: 'API Key / Token',
+                helperText: 'WorkBuddy/Trae 填客户端里的 JWT；只存本机 Keystore',
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
