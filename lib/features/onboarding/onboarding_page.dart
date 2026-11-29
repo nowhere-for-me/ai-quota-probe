@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../providers/registry.dart';
+import '../../widgets/motion.dart';
 import '../../state/app_state.dart';
 
 /// 首启引导：欢迎 → 隐私 → 选平台 → 添加第一个账号。
@@ -112,28 +113,99 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  Widget _welcome() => _pad(
-        Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget _welcome() {
+    final t = Theme.of(context);
+    final cs = t.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [cs.primaryContainer, cs.surface],
+        ),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 12, 28, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.85, end: 1),
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeOutBack,
-              builder: (_, v, child) =>
-                  Transform.scale(scale: v, child: child),
-              child: Icon(Icons.account_balance_wallet,
-                  size: 72, color: Theme.of(context).colorScheme.primary),
+            Center(child: _logo(cs)),
+            const SizedBox(height: 36),
+            StaggeredIn(
+              index: 0,
+              child: Text(
+                '把所有 AI 余额\n收进一处',
+                style: t.textTheme.displaySmall
+                    ?.copyWith(height: 1.15, fontWeight: FontWeight.w700),
+              ),
             ),
-            const SizedBox(height: 24),
-            Text('把所有 AI 余额收进一处',
-                style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 10),
-            Text(
-              '余额、积分、配额，一屏看完；\n需要时手动点一下签到。',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
+            const SizedBox(height: 14),
+            StaggeredIn(
+              index: 1,
+              child: Text(
+                '余额、积分、配额，一屏看完；\n需要时手动点一下签到。',
+                style: t.textTheme.bodyLarge
+                    ?.copyWith(color: cs.onSurfaceVariant, height: 1.5),
+              ),
             ),
+            const SizedBox(height: 34),
+            for (final (i, item) in _features.indexed)
+              StaggeredIn(index: 2 + i, child: _feature(cs, item.$1, item.$2)),
+            const SizedBox(height: 20),
+            Text('v0.1.0 · 本地优先 · 无服务器',
+                style: t.textTheme.labelSmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static const _features = <(IconData, String)>[
+    (Icons.bolt_outlined, '5 个平台，一屏看完'),
+    (Icons.touch_app_outlined, '签到手动点，不偷偷跑'),
+    (Icons.lock_outline, 'Key 只在这台手机的 Keystore 里'),
+  ];
+
+  Widget _logo(ColorScheme cs) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.8, end: 1),
+        duration: motionDuration(context, 560),
+        curve: Curves.easeOutBack,
+        builder: (_, v, child) => Transform.scale(scale: v, child: child),
+        child: Container(
+          width: 104,
+          height: 104,
+          decoration: BoxDecoration(
+            color: cs.primary,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: cs.primary.withValues(alpha: 0.28),
+                blurRadius: 26,
+                spreadRadius: 6,
+              ),
+            ],
+          ),
+          child: Icon(Icons.account_balance_wallet,
+              size: 52, color: cs.onPrimary),
+        ),
+      );
+
+  Widget _feature(ColorScheme cs, IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: cs.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: cs.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
           ],
         ),
       );
