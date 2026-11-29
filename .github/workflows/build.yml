@@ -46,6 +46,11 @@ jobs:
             -exec sed -i 's/proguard-android\.txt/proguard-android-optimize\.txt/g' {} \;
           grep -rn "proguard-android" "$HOME/.pub-cache" --include=build.gradle | head -20 || true
 
+      - name: Analyze & test
+        run: |
+          flutter analyze --no-fatal-infos || true
+          flutter test
+
       - name: Build APK
         run: flutter build apk --release
 
