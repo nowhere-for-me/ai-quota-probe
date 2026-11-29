@@ -8,8 +8,11 @@ bool reduceMotion(BuildContext context) =>
 Duration motionDuration(BuildContext context, int ms) =>
     reduceMotion(context) ? Duration.zero : Duration(milliseconds: ms);
 
-/// 数字滚动。值变化时从旧值过渡到新值，不闪。
-class AnimatedMoney extends StatelessWidget {
+/// 数字滚动。
+///
+/// 关键：**首次出现直接显示终值**，不从 0 滚上来——否则冷启动会先闪一下
+/// ¥0.00，看起来就像「余额是 0」。只有数值变化时才做过渡。
+class AnimatedMoney extends StatefulWidget {
   const AnimatedMoney({
     super.key,
     required this.value,
@@ -24,17 +27,38 @@ class AnimatedMoney extends StatelessWidget {
   final String placeholder;
 
   @override
+  State<AnimatedMoney> createState() => _AnimatedMoneyState();
+}
+
+class _AnimatedMoneyState extends State<AnimatedMoney> {
+  double? _shown;
+
+  @override
   Widget build(BuildContext context) {
-    final v = value;
-    if (v == null) return Text(placeholder, style: style);
+    final v = widget.value;
+    if (v == null) {
+      _shown = null;
+      return Text(widget.placeholder, style: widget.style);
+    }
+
+    final from = _shown;
+    _shown = v;
+
+    // 第一次出现、或系统要求减少动效：直接落地，不滚。
+    if (from == null || reduceMotion(context)) {
+      return Text(_fmt(v), style: widget.style);
+    }
+    if (from == v) return Text(_fmt(v), style: widget.style);
+
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: v),
+      tween: Tween<double>(begin: from, end: v),
       duration: motionDuration(context, 420),
       curve: Curves.easeOutCubic,
-      builder: (_, animated, __) =>
-          Text('${_prefix(unit)}${animated.toStringAsFixed(2)}', style: style),
+      builder: (_, animated, __) => Text(_fmt(animated), style: widget.style),
     );
   }
+
+  String _fmt(double v) => '${_prefix(widget.unit)}${v.toStringAsFixed(2)}';
 
   static String _prefix(String unit) =>
       unit == 'CNY' ? '¥' : (unit == 'USD' ? '\$' : '');

@@ -12,6 +12,23 @@ void main() {
     expect(find.text('¥12.50'), findsOneWidget);
   });
 
+  testWidgets('首次出现直接显示终值，不闪 0', (tester) async {
+    await tester.pumpWidget(host(const AnimatedMoney(value: 1.72, unit: 'CNY')));
+    await tester.pump(); // 只推进一帧，动画还没跑
+    expect(find.text('¥1.72'), findsOneWidget);
+    expect(find.text('¥0.00'), findsNothing);
+  });
+
+  testWidgets('数值变化时才滚动过渡', (tester) async {
+    await tester.pumpWidget(host(const AnimatedMoney(value: 1.72, unit: 'CNY')));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(host(const AnimatedMoney(value: 9.99, unit: 'CNY')));
+    await tester.pump(const Duration(milliseconds: 50)); // 过渡中
+    expect(find.text('¥9.99'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('¥9.99'), findsOneWidget);
+  });
+
   testWidgets('AnimatedMoney 无值时显示占位符而不是 0', (tester) async {
     await tester.pumpWidget(host(const AnimatedMoney(value: null, unit: 'USD')));
     await tester.pumpAndSettle();

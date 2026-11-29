@@ -97,6 +97,7 @@ class DashboardPage extends StatelessWidget {
             ),
           for (var i = 0; i < state.accounts.length; i++)
             StaggeredIn(
+              key: ValueKey(state.accounts[i].id),
               index: i,
               child: RepaintBoundary(
                 child: _AccountCard(state: state, account: state.accounts[i]),
