@@ -34,6 +34,11 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           grep -n INTERNET android/app/src/main/AndroidManifest.xml
 
+      - name: Set app label
+        run: |
+          sed -i 's#android:label="ai_quota"#android:label="聚核"#' android/app/src/main/AndroidManifest.xml
+          grep -n 'android:label' android/app/src/main/AndroidManifest.xml
+
       - name: Pub get
         run: flutter pub get
 

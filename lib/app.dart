@@ -16,7 +16,7 @@ class AiQuotaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const seed = Color(0xFF2F6BFF);
     return MaterialApp(
-      title: 'AI 额度',
+      title: '聚核',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
           colorSchemeSeed: seed, useMaterial3: true, brightness: Brightness.light),

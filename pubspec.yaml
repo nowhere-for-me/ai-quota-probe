@@ -1,5 +1,5 @@
 name: ai_quota
-description: 把各家 AI 平台的余额、积分与配额收进一个本地 Android App
+description: 聚核 · 把各家 AI 平台的余额、积分与配额收进一个本地 Android App
 publish_to: 'none'
 version: 0.1.0
 

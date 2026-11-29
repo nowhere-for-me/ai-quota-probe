@@ -86,7 +86,7 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('版本'),
-            subtitle: Text('0.1.0 · ${t.brightness.name}'),
+            subtitle: Text('聚核 0.1.0 · ${t.brightness.name}'),
           ),
         ],
       ),

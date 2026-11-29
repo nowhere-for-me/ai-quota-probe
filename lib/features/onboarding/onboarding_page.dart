@@ -131,9 +131,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(child: _logo(cs)),
-            const SizedBox(height: 36),
+            const SizedBox(height: 30),
             StaggeredIn(
               index: 0,
+              child: Text('聚核',
+                  style: t.textTheme.titleMedium
+                      ?.copyWith(color: cs.primary, letterSpacing: 4)),
+            ),
+            const SizedBox(height: 6),
+            StaggeredIn(
+              index: 1,
               child: Text(
                 '把所有 AI 余额\n收进一处',
                 style: t.textTheme.displaySmall
@@ -142,7 +149,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 14),
             StaggeredIn(
-              index: 1,
+              index: 2,
               child: Text(
                 '余额、积分、配额，一屏看完；\n需要时手动点一下签到。',
                 style: t.textTheme.bodyLarge
@@ -151,7 +158,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 34),
             for (final (i, item) in _features.indexed)
-              StaggeredIn(index: 2 + i, child: _feature(cs, item.$1, item.$2)),
+              StaggeredIn(index: 3 + i, child: _feature(cs, item.$1, item.$2)),
             const SizedBox(height: 20),
             Text('v0.1.0 · 本地优先 · 无服务器',
                 style: t.textTheme.labelSmall
