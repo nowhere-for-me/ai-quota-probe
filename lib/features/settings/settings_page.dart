@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../state/app_state.dart';
 import '../debug/debug_page.dart';
 
-/// 设置页：S1 只放分组骨架，具体项在 S2/S16 接。
+/// 设置页。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, required this.state});
+
+  final AppState state;
 
   @override
   Widget build(BuildContext context) {
@@ -17,9 +20,9 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.currency_yuan),
             title: const Text('汇率'),
-            subtitle: const Text('按币种手填，未填的币种不折算'),
+            subtitle: Text('USD → CNY 按 ${state.usdRate} 折算'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _todo(context, '汇率设置'),
+            onTap: () => _editRate(context),
           ),
           ListTile(
             leading: const Icon(Icons.timeline),
@@ -30,6 +33,12 @@ class SettingsPage extends StatelessWidget {
           ),
           const Divider(),
           const _SectionHeader('数据'),
+          ListTile(
+            leading: const Icon(Icons.storage),
+            title: const Text('统计'),
+            subtitle: Text(
+                '${state.accounts.length} 个账号 · ${state.allWindows.length} 个额度窗口'),
+          ),
           ListTile(
             leading: const Icon(Icons.upload_file),
             title: const Text('导出备份'),
@@ -61,9 +70,32 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+  Future<void> _editRate(BuildContext context) async {
+    final controller = TextEditingController(text: state.usdRate.toString());
+    final v = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('美元汇率'),
+        content: TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(suffixText: 'CNY / USD'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, double.tryParse(controller.text)),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (v != null && v > 0) state.usdRate = v;
+  }
+
   void _todo(BuildContext context, String name) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$name 还没实现（后续步骤）')),
+      SnackBar(content: Text('$name 还没实现')),
     );
   }
 }

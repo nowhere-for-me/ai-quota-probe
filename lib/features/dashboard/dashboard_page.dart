@@ -1,70 +1,250 @@
 import 'package:flutter/material.dart';
 
-/// 总览页：S1 阶段只有空状态，数据接入在 S5。
+import '../../core/models.dart';
+import '../../providers/registry.dart';
+import '../../state/app_state.dart';
+
 class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, required this.state, this.onAdd});
+
+  final AppState state;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('总览')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 56,
-                color: t.colorScheme.outline,
-              ),
-              const SizedBox(height: 16),
-              Text('还没有添加平台', style: t.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Text(
-                '添加后，这里会显示各家的余额、积分与配额。',
-                textAlign: TextAlign.center,
-                style: t.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () => _showAddHint(context),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('添加平台'),
-              ),
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final accounts = state.accounts;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('总览'),
+            actions: [
+              if (accounts.isNotEmpty)
+                IconButton(
+                  tooltip: '刷新',
+                  onPressed: state.loading ? null : state.refreshAll,
+                  icon: state.loading
+                      ? const SizedBox(
+                          width: 18, height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.refresh),
+                ),
             ],
           ),
-        ),
-      ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add),
+            label: const Text('添加平台'),
+          ),
+          body: accounts.isEmpty ? _empty(context) : _list(context),
+        );
+      },
     );
   }
 
-  void _showAddHint(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+  Widget _empty(BuildContext context) {
+    final t = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('添加平台', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text('这一步在 S5 实现：选平台 → 填 Key 或网页登录 → 测试连接。'),
+            Icon(Icons.account_balance_wallet_outlined,
+                size: 56, color: t.colorScheme.outline),
             const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('知道了'),
-              ),
-            ),
+            Text('还没有添加平台', style: t.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text('添加后，这里会显示各家的余额、积分与配额。',
+                textAlign: TextAlign.center, style: t.textTheme.bodySmall),
           ],
         ),
       ),
     );
   }
+
+  Widget _list(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: state.refreshAll,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
+        children: [
+          _Summary(state: state),
+          const SizedBox(height: 12),
+          if (state.lastError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(state.lastError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          for (final a in state.accounts) _AccountCard(state: state, account: a),
+        ],
+      ),
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final money = state.moneyCny;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: t.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('余额合计', style: t.textTheme.labelMedium),
+                const SizedBox(height: 4),
+                Text('¥${money.toStringAsFixed(2)}',
+                    style: t.textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text('美元按 ${state.usdRate} 折算',
+                    style: t.textTheme.labelSmall),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${state.accounts.length} 个账号',
+                  style: t.textTheme.labelMedium),
+              const SizedBox(height: 4),
+              Text('${state.lowQuotaCount} 个低额度',
+                  style: t.textTheme.labelSmall?.copyWith(
+                    color: state.lowQuotaCount > 0 ? t.colorScheme.error : null,
+                  )),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.state, required this.account});
+  final AppState state;
+  final Account account;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final ws = state.windowsByAccount[account.id] ?? const <QuotaWindow>[];
+    final primary = ws.isEmpty
+        ? null
+        : ws.firstWhere((w) => w.kind == WindowKind.money, orElse: () => ws.first);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('${account.label} · ${account.platform}',
+                      style: t.textTheme.titleSmall),
+                ),
+                _StatusDot(status: account.status),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: '删除',
+                  onPressed: () => state.removeAccount(account.id),
+                  icon: const Icon(Icons.close, size: 16),
+                ),
+              ],
+            ),
+            if (primary == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text('暂无数据', style: t.textTheme.bodySmall),
+              )
+            else ...[
+              const SizedBox(height: 2),
+              Text(
+                primary.remaining == null
+                    ? '—'
+                    : '${_unitPrefix(primary.unit)}${primary.remaining!.toStringAsFixed(2)}',
+                style: t.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (primary.remainingRatio != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: primary.remainingRatio,
+                    minHeight: 6,
+                    backgroundColor: t.colorScheme.surfaceContainerHighest,
+                    color: _ratioColor(t, primary.remainingRatio!),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '已用 ${primary.used?.toStringAsFixed(2) ?? '?'} / ${primary.limitValue?.toStringAsFixed(2) ?? '?'}',
+                  style: t.textTheme.labelSmall,
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _unitPrefix(String unit) =>
+      unit == 'CNY' ? '¥' : (unit == 'USD' ? '\$' : '');
+}
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.status});
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      'ok' => Colors.green,
+      'expired' => Colors.orange,
+      'blocked' => Colors.red,
+      'limited' => Colors.amber,
+      _ => Colors.grey,
+    };
+    return Container(
+      width: 8,
+      height: 8,
+      margin: const EdgeInsets.only(right: 6),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+Color _ratioColor(ThemeData t, double r) {
+  if (r < 0.2) return t.colorScheme.error;
+  if (r < 0.5) return Colors.amber;
+  return Colors.green;
+}
+
+/// 供「添加平台」使用：已注册平台 + 计划中的平台。
+List<({String id, String name, bool ready})> platformOptions() {
+  final registry = buildDefaultRegistry();
+  return [
+    for (final p in registry.all) (id: p.id, name: p.displayName, ready: true),
+    for (final e in plannedProviders.entries)
+      (id: e.key, name: e.value, ready: false),
+  ];
 }

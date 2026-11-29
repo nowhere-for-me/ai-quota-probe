@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'features/add/add_account_sheet.dart';
 import 'features/checkin/checkin_page.dart';
 import 'features/dashboard/dashboard_page.dart';
 import 'features/settings/settings_page.dart';
+import 'state/app_state.dart';
 
 class AiQuotaApp extends StatelessWidget {
-  const AiQuotaApp({super.key});
+  const AiQuotaApp({super.key, required this.state});
+
+  final AppState state;
 
   @override
   Widget build(BuildContext context) {
@@ -14,23 +18,18 @@ class AiQuotaApp extends StatelessWidget {
       title: 'AI 额度',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: seed,
-        useMaterial3: true,
-        brightness: Brightness.light,
-      ),
+          colorSchemeSeed: seed, useMaterial3: true, brightness: Brightness.light),
       darkTheme: ThemeData(
-        colorSchemeSeed: seed,
-        useMaterial3: true,
-        brightness: Brightness.dark,
-      ),
+          colorSchemeSeed: seed, useMaterial3: true, brightness: Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const AppShell(),
+      home: AppShell(state: state),
     );
   }
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, required this.state});
+  final AppState state;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -39,35 +38,36 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  static const _pages = <Widget>[
-    DashboardPage(),
-    CheckinPage(),
-    SettingsPage(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          DashboardPage(
+            state: widget.state,
+            onAdd: () => showAddAccountSheet(context, widget.state),
+          ),
+          const CheckinPage(),
+          SettingsPage(state: widget.state),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: '总览',
-          ),
+              icon: Icon(Icons.dashboard_outlined),
+              selectedIcon: Icon(Icons.dashboard),
+              label: '总览'),
           NavigationDestination(
-            icon: Icon(Icons.check_circle_outline),
-            selectedIcon: Icon(Icons.check_circle),
-            label: '签到',
-          ),
+              icon: Icon(Icons.check_circle_outline),
+              selectedIcon: Icon(Icons.check_circle),
+              label: '签到'),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: '设置',
-          ),
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: '设置'),
         ],
       ),
     );

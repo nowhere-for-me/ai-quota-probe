@@ -1,0 +1,164 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+import '../core/errors.dart';
+import '../core/models.dart';
+import '../data/repository.dart';
+import '../data/secrets.dart';
+import '../providers/quota_provider.dart';
+
+/// 应用级状态：账号、窗口、刷新。
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.repo,
+    required this.secrets,
+    required this.registry,
+    Dio? dio,
+    double usdRate = 7.2,
+  })  : _dio = dio ?? Dio(),
+        _usdRate = usdRate;
+
+  final Repository repo;
+  final SecretStore secrets;
+  final ProviderRegistry registry;
+  final Dio _dio;
+
+  double _usdRate;
+  double get usdRate => _usdRate;
+  set usdRate(double v) {
+    _usdRate = v;
+    notifyListeners();
+  }
+
+  List<Account> accounts = const [];
+  Map<String, List<QuotaWindow>> windowsByAccount = const {};
+  bool loading = false;
+  DateTime? lastRefresh;
+  String? lastError;
+
+  // ---------- 读取 ----------
+
+  Future<void> load() async {
+    accounts = await repo.accounts();
+    final map = <String, List<QuotaWindow>>{};
+    for (final a in accounts) {
+      map[a.id] = await repo.windows(a.id);
+    }
+    windowsByAccount = map;
+    notifyListeners();
+  }
+
+  // ---------- 写入 ----------
+
+  Future<String> addAccount({
+    required String platform,
+    required String label,
+    required String secret,
+  }) async {
+    final provider = registry.byId(platform);
+    if (provider == null) throw StateError('未注册的平台：$platform');
+    final id = '${platform}_${DateTime.now().millisecondsSinceEpoch}';
+    final ref = 'secret_$id';
+    await secrets.write(ref, secret);
+    await repo.saveAccount(Account(
+      id: id,
+      platform: platform,
+      label: label,
+      authKind: provider.authKind,
+      secretRef: ref,
+    ));
+    await load();
+    await refreshAccount(id);
+    return id;
+  }
+
+  Future<void> removeAccount(String id) async {
+    final acc = _find(id);
+    await repo.deleteAccount(id);
+    if (acc != null) await secrets.delete(acc.secretRef);
+    await load();
+  }
+
+  // ---------- 刷新 ----------
+
+  Future<void> refreshAll() async {
+    loading = true;
+    lastError = null;
+    notifyListeners();
+    for (final a in List<Account>.from(accounts)) {
+      await refreshAccount(a.id, notify: false);
+    }
+    loading = false;
+    lastRefresh = DateTime.now();
+    notifyListeners();
+  }
+
+  /// 单个账号刷新。失败时**保留旧窗口**，只改状态。
+  Future<void> refreshAccount(String id, {bool notify = true}) async {
+    final acc = _find(id);
+    if (acc == null) return;
+    final provider = registry.byId(acc.platform);
+    if (provider == null) return;
+
+    try {
+      final secret = await secrets.read(acc.secretRef);
+      final ws = await provider.fetch(
+        AccountCtx(account: acc, dio: _dio, secret: secret),
+      );
+      await repo.replaceWindows(acc.id, ws);
+      for (final w in ws) {
+        if (w.remaining != null) {
+          await repo.appendSnapshot(w.id, w.remaining!);
+        }
+      }
+      await repo.saveAccount(acc.copyWith(
+        status: 'ok',
+        lastOkAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+      windowsByAccount = {...windowsByAccount, acc.id: ws};
+    } on ProviderError catch (e) {
+      lastError = e.userHint;
+      // 只改状态，不动已有窗口 —— 这是「失败不写 0」的落点。
+      await repo.saveAccount(acc.copyWith(status: _statusFor(e)));
+    }
+
+    accounts = await repo.accounts();
+    if (notify) notifyListeners();
+  }
+
+  Account? _find(String id) {
+    for (final a in accounts) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  static String _statusFor(ProviderError e) => switch (e) {
+        AuthExpired() => 'expired',
+        Blocked() => 'blocked',
+        RateLimited() => 'limited',
+        _ => 'unknown',
+      };
+
+  // ---------- 汇总 ----------
+
+  Iterable<QuotaWindow> get allWindows =>
+      windowsByAccount.values.expand((e) => e);
+
+  /// 余额折成人民币。未配置汇率的币种单独算不了，这里只处理 CNY/USD。
+  double get moneyCny => allWindows
+      .where((w) => w.kind == WindowKind.money && w.remaining != null)
+      .fold<double>(0, (sum, w) {
+    final v = w.remaining!;
+    return sum + (w.unit == 'USD' ? v * _usdRate : v);
+  });
+
+  /// 积分只在同单位内相加没意义，这里给「有几种积分」的概况。
+  List<QuotaWindow> get creditWindows =>
+      allWindows.where((w) => w.kind == WindowKind.credits).toList();
+
+  /// 剩余低于 20% 的窗口数。
+  int get lowQuotaCount => allWindows
+      .where((w) => w.remainingRatio != null && w.remainingRatio! < 0.2)
+      .length;
+}
