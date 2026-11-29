@@ -32,6 +32,7 @@ class AppState extends ChangeNotifier {
 
   List<Account> accounts = const [];
   Map<String, List<QuotaWindow>> windowsByAccount = const {};
+  bool onboarded = false;
   bool loading = false;
   DateTime? lastRefresh;
   String? lastError;
@@ -45,6 +46,7 @@ class AppState extends ChangeNotifier {
       map[a.id] = await repo.windows(a.id);
     }
     windowsByAccount = map;
+    onboarded = (await repo.setting('onboarded')) == '1';
     notifyListeners();
   }
 
@@ -80,6 +82,12 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------- 刷新 ----------
+
+  Future<void> completeOnboarding() async {
+    await repo.setSetting('onboarded', '1');
+    onboarded = true;
+    notifyListeners();
+  }
 
   Future<void> refreshAll() async {
     loading = true;

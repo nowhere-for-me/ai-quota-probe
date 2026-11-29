@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'features/add/add_account_sheet.dart';
 import 'features/checkin/checkin_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/onboarding/onboarding_page.dart';
 import 'features/settings/settings_page.dart';
 import 'state/app_state.dart';
 
@@ -22,7 +23,12 @@ class AiQuotaApp extends StatelessWidget {
       darkTheme: ThemeData(
           colorSchemeSeed: seed, useMaterial3: true, brightness: Brightness.dark),
       themeMode: ThemeMode.system,
-      home: AppShell(state: state),
+      home: ListenableBuilder(
+        listenable: state,
+        builder: (_, __) => state.onboarded
+            ? AppShell(state: state)
+            : OnboardingPage(state: state),
+      ),
     );
   }
 }

@@ -24,6 +24,8 @@ void main() {
       secrets: MemorySecretStore(),
       registry: ProviderRegistry(),
     );
+    // 这些测试针对主界面，跳过引导
+    await state.completeOnboarding();
   });
 
   Future<void> seed() async {
