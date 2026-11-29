@@ -45,7 +45,7 @@ jobs:
           echo "target: $f"
           test -n "$f"
           sed -i 's/proguard-android\.txt/proguard-android-optimize.txt/g' "$f"
-          grep -n proguard "$f"
+          grep -n "proguard" "$f" || true
 
       - name: Build APK
         run: flutter build apk --release
