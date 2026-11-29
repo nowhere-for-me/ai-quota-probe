@@ -79,7 +79,7 @@ void main() {
 
     expect(find.text('¥110.00'), findsWidgets); // 合计 + 卡片金额
     expect(find.text('1 个账号'), findsOneWidget);
-    expect(find.text('1 个低额度'), findsOneWidget); // 10/100 = 10%
+    expect(find.textContaining('更新于'), findsOneWidget); // 刷新时间要标出来
     expect(find.textContaining('主号'), findsOneWidget);
     // 有上限的窗口才出现进度条
     expect(find.byType(LinearProgressIndicator), findsOneWidget);

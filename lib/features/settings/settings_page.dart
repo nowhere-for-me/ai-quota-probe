@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../backup/backup.dart';
+import '../logs/log_panel_page.dart';
 
 import '../../state/app_state.dart';
 import '../debug/debug_page.dart';
@@ -58,6 +59,18 @@ class SettingsPage extends StatelessWidget {
           ),
           const Divider(),
           const _SectionHeader('开发者'),
+          ListTile(
+            leading: const Icon(Icons.receipt_long),
+            title: const Text('刷新日志'),
+            subtitle: Text('${state.logs.length} 条 · 仅存内存'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => LogPanelPage(state: state),
+              ),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.bug_report_outlined),
             title: const Text('调试台'),

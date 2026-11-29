@@ -8,6 +8,27 @@ import '../data/repo.dart';
 import '../data/secrets.dart';
 import '../providers/quota_provider.dart';
 
+/// 一条刷新日志。
+class RefreshLog {
+  const RefreshLog({
+    required this.at,
+    required this.accountId,
+    required this.platform,
+    required this.label,
+    required this.ok,
+    this.message,
+    this.elapsedMs,
+  });
+
+  final DateTime at;
+  final String accountId;
+  final String platform;
+  final String label;
+  final bool ok;
+  final String? message;
+  final int? elapsedMs;
+}
+
 /// 应用级状态：账号、窗口、刷新。
 class AppState extends ChangeNotifier {
   AppState({
@@ -44,6 +65,13 @@ class AppState extends ChangeNotifier {
   bool loading = false;
   DateTime? lastRefresh;
   String? lastError;
+
+  /// 最近的刷新日志，新的在前。仅存内存，最多 200 条。
+  final List<RefreshLog> logs = [];
+  static const _maxLogs = 200;
+
+  /// 每个账号最后一次失败的原因与时间。
+  final Map<String, (String, DateTime)> lastErrorByAccount = {};
 
   // ---------- 读取 ----------
 
@@ -141,11 +169,14 @@ class AppState extends ChangeNotifier {
     final provider = registry.byId(acc.platform);
     if (provider == null) return;
 
+    final sw = Stopwatch()..start();
     try {
       final secret = await secrets.read(acc.secretRef);
       final ws = await provider.fetch(
         AccountCtx(account: acc, dio: _dio, secret: secret),
       );
+      sw.stop();
+      _log(acc, ok: true, elapsedMs: sw.elapsedMilliseconds);
       await repo.replaceWindows(acc.id, ws);
       for (final w in ws) {
         if (w.remaining != null) {
@@ -158,9 +189,21 @@ class AppState extends ChangeNotifier {
       ));
       windowsByAccount = {...windowsByAccount, acc.id: ws};
     } on ProviderError catch (e) {
+      sw.stop();
       lastError = e.userHint;
+      lastErrorByAccount[acc.id] = (e.userHint, DateTime.now());
+      _log(acc,
+          ok: false,
+          message: e.userHint,
+          elapsedMs: sw.elapsedMilliseconds);
       // 只改状态，不动已有窗口 —— 这是「失败不写 0」的落点。
       await repo.saveAccount(acc.copyWith(status: _statusFor(e)));
+    } on Object catch (e) {
+      sw.stop();
+      final msg = '未知错误：$e';
+      lastError = msg;
+      lastErrorByAccount[acc.id] = (msg, DateTime.now());
+      _log(acc, ok: false, message: msg, elapsedMs: sw.elapsedMilliseconds);
     }
 
     accounts = await repo.accounts();
@@ -172,6 +215,32 @@ class AppState extends ChangeNotifier {
       if (a.id == id) return a;
     }
     return null;
+  }
+
+  void _log(
+    Account a, {
+    required bool ok,
+    String? message,
+    int? elapsedMs,
+  }) {
+    logs.insert(
+      0,
+      RefreshLog(
+        at: DateTime.now(),
+        accountId: a.id,
+        platform: a.platform,
+        label: a.label,
+        ok: ok,
+        message: message,
+        elapsedMs: elapsedMs,
+      ),
+    );
+    if (logs.length > _maxLogs) logs.removeRange(_maxLogs, logs.length);
+  }
+
+  void clearLogs() {
+    logs.clear();
+    notifyListeners();
   }
 
   static String _statusFor(ProviderError e) => switch (e) {
@@ -198,8 +267,5 @@ class AppState extends ChangeNotifier {
   List<QuotaWindow> get creditWindows =>
       allWindows.where((w) => w.kind == WindowKind.credits).toList();
 
-  /// 剩余低于 20% 的窗口数。
-  int get lowQuotaCount => allWindows
-      .where((w) => w.remainingRatio != null && w.remainingRatio! < 0.2)
-      .length;
+
 }

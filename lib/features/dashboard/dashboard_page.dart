@@ -5,6 +5,7 @@ import '../../providers/registry.dart';
 import '../../state/app_state.dart';
 import '../../widgets/motion.dart';
 import '../detail/detail_page.dart';
+import '../logs/log_panel_page.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key, required this.state, this.onAdd});
@@ -92,8 +93,29 @@ class DashboardPage extends StatelessWidget {
           if (state.lastError != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(state.lastError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LogPanelPage(state: state),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.error_outline,
+                        size: 14, color: Theme.of(context).colorScheme.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        state.lastError!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 12),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, size: 14),
+                  ],
+                ),
+              ),
             ),
           for (var i = 0; i < state.accounts.length; i++)
             StaggeredIn(
@@ -149,10 +171,18 @@ class _Summary extends StatelessWidget {
               Text('${state.accounts.length} 个账号',
                   style: t.textTheme.labelMedium),
               const SizedBox(height: 4),
-              Text('${state.lowQuotaCount} 个低额度',
-                  style: t.textTheme.labelSmall?.copyWith(
-                    color: state.lowQuotaCount > 0 ? t.colorScheme.error : null,
-                  )),
+              Text(_updatedText(state), style: t.textTheme.labelSmall),
+              if (state.loading) ...[
+                const SizedBox(height: 4),
+                Text('刷新中…',
+                    style: t.textTheme.labelSmall
+                        ?.copyWith(color: t.colorScheme.primary)),
+              ] else if (state.lastErrorByAccount.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text('${state.lastErrorByAccount.length} 家刷新失败',
+                    style: t.textTheme.labelSmall
+                        ?.copyWith(color: t.colorScheme.error)),
+              ],
             ],
           ),
         ],
@@ -209,6 +239,15 @@ class _AccountCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (state.lastErrorByAccount[account.id] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 2),
+                child: Text(
+                  state.lastErrorByAccount[account.id]!.$1,
+                  style: t.textTheme.labelSmall
+                      ?.copyWith(color: t.colorScheme.error),
+                ),
+              ),
             if (primary == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -271,6 +310,24 @@ class _StatusDot extends StatelessWidget {
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
+}
+
+String _updatedText(AppState state) {
+  final at = state.lastRefresh;
+  if (at == null) {
+    final persisted = state.lastRefreshAt;
+    if (persisted == null) return '尚未刷新';
+    return '更新于 ${_ago(DateTime.fromMillisecondsSinceEpoch(persisted))}';
+  }
+  return '更新于 ${_ago(at)}';
+}
+
+String _ago(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inSeconds < 60) return '刚刚';
+  if (d.inMinutes < 60) return '${d.inMinutes} 分钟前';
+  if (d.inHours < 24) return '${d.inHours} 小时前';
+  return '${d.inDays} 天前';
 }
 
 Color _ratioColor(ThemeData t, double r) {
