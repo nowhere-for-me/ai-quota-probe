@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../data/repository.dart';
 import '../../state/app_state.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/sparkline.dart';
 
 class DetailPage extends StatefulWidget {
@@ -43,6 +44,14 @@ class _DetailPageState extends State<DetailPage> {
     });
   }
 
+  QuotaWindow? get _primary {
+    if (_windows.isEmpty) return null;
+    return _windows.firstWhere(
+      (w) => w.kind == WindowKind.money,
+      orElse: () => _windows.first,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -66,6 +75,11 @@ class _DetailPageState extends State<DetailPage> {
           : ListView(
               padding: const EdgeInsets.all(12),
               children: [
+                if (_primary != null)
+                  _HeroAmount(
+                    accountId: widget.accountId,
+                    window: _primary!,
+                  ),
                 _header(context, acc),
                 const SizedBox(height: 12),
                 if (_windows.isEmpty)
@@ -229,3 +243,23 @@ String _ago(DateTime t) {
 String _date(DateTime t) =>
     '${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+class _HeroAmount extends StatelessWidget {
+  const _HeroAmount({required this.accountId, required this.window});
+
+  final String accountId;
+  final QuotaWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Hero(
+      tag: 'amount_$accountId',
+      child: AnimatedMoney(
+        value: window.remaining,
+        unit: window.unit,
+        style: t.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}

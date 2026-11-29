@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../providers/registry.dart';
 import '../../state/app_state.dart';
+import '../../widgets/motion.dart';
 import '../detail/detail_page.dart';
 
 class DashboardPage extends StatelessWidget {
@@ -38,7 +39,9 @@ class DashboardPage extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: const Text('添加平台'),
           ),
-          body: accounts.isEmpty ? _empty(context) : _list(context),
+          body: accounts.isEmpty
+              ? (state.loading ? _skeleton() : _empty(context))
+              : _list(context),
         );
       },
     );
@@ -65,6 +68,19 @@ class DashboardPage extends StatelessWidget {
     );
   }
 
+  Widget _skeleton() => ListView(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 88),
+        children: const [
+          SkeletonBox(height: 96, radius: 16),
+          SizedBox(height: 12),
+          SkeletonBox(),
+          SizedBox(height: 8),
+          SkeletonBox(),
+          SizedBox(height: 8),
+          SkeletonBox(),
+        ],
+      );
+
   Widget _list(BuildContext context) {
     return RefreshIndicator(
       onRefresh: state.refreshAll,
@@ -79,7 +95,13 @@ class DashboardPage extends StatelessWidget {
               child: Text(state.lastError!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          for (final a in state.accounts) _AccountCard(state: state, account: a),
+          for (var i = 0; i < state.accounts.length; i++)
+            StaggeredIn(
+              index: i,
+              child: RepaintBoundary(
+                child: _AccountCard(state: state, account: state.accounts[i]),
+              ),
+            ),
         ],
       ),
     );
@@ -108,9 +130,12 @@ class _Summary extends StatelessWidget {
               children: [
                 Text('余额合计', style: t.textTheme.labelMedium),
                 const SizedBox(height: 4),
-                Text('¥${money.toStringAsFixed(2)}',
-                    style: t.textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w600)),
+                AnimatedMoney(
+                  value: money,
+                  unit: 'CNY',
+                  style: t.textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 2),
                 Text('美元按 ${state.usdRate} 折算',
                     style: t.textTheme.labelSmall),
@@ -190,12 +215,14 @@ class _AccountCard extends StatelessWidget {
               )
             else ...[
               const SizedBox(height: 2),
-              Text(
-                primary.remaining == null
-                    ? '—'
-                    : '${_unitPrefix(primary.unit)}${primary.remaining!.toStringAsFixed(2)}',
-                style: t.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+              Hero(
+                tag: 'amount_${account.id}',
+                child: AnimatedMoney(
+                  value: primary.remaining,
+                  unit: primary.unit,
+                  style: t.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
               ),
               if (primary.remainingRatio != null) ...[
                 const SizedBox(height: 8),
@@ -221,8 +248,6 @@ class _AccountCard extends StatelessWidget {
     );
   }
 
-  static String _unitPrefix(String unit) =>
-      unit == 'CNY' ? '¥' : (unit == 'USD' ? '\$' : '');
 }
 
 class _StatusDot extends StatelessWidget {
