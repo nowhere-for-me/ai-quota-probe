@@ -1,7 +1,7 @@
 name: ai_quota
-description: AI 额度与签到探针（S0 可行性验证用）
+description: 把各家 AI 平台的余额、积分与配额收进一个本地 Android App
 publish_to: 'none'
-version: 0.0.1
+version: 0.1.0
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

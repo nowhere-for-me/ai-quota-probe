@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../backup/backup_store.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
 import '../data/repository.dart';
@@ -22,6 +23,10 @@ class AppState extends ChangeNotifier {
   final SecretStore secrets;
   final ProviderRegistry registry;
   final Dio _dio;
+
+  /// 备份服务（导出/导入都走它）。
+  late final BackupStore backupStore =
+      BackupStore(repo: repo, secrets: secrets);
 
   double _usdRate;
   double get usdRate => _usdRate;

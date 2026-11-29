@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../backup/backup.dart';
 
 import '../../state/app_state.dart';
 import '../debug/debug_page.dart';
@@ -44,7 +47,14 @@ class SettingsPage extends StatelessWidget {
             title: const Text('导出备份'),
             subtitle: const Text('口令加密，默认关闭'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _todo(context, '导出备份'),
+            onTap: () => _export(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.download),
+            title: const Text('导入备份'),
+            subtitle: const Text('从剪贴板读取加密文本'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _import(context),
           ),
           const Divider(),
           const _SectionHeader('开发者'),
@@ -91,6 +101,70 @@ class SettingsPage extends StatelessWidget {
       ),
     );
     if (v != null && v > 0) state.usdRate = v;
+  }
+
+  Future<void> _export(BuildContext context) async {
+    final pw = await _askPassword(context, '设置备份口令', '口令丢失后备份无法恢复');
+    if (pw == null || pw.isEmpty) return;
+    final text = await state.backupStore.exportJson(pw);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('已复制到剪贴板（${text.length} 字符），请自行妥善保存'),
+    ));
+  }
+
+  Future<void> _import(BuildContext context) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final raw = data?.text?.trim();
+    if (raw == null || raw.isEmpty) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('剪贴板里没有备份内容')),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    final pw = await _askPassword(context, '输入备份口令', '');
+    if (pw == null) return;
+    try {
+      final n = await state.backupStore.importJson(raw, pw);
+      await state.load();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已导入 $n 个账号')));
+    } on BackupException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<String?> _askPassword(
+    BuildContext context,
+    String title,
+    String helper,
+  ) {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(labelText: '口令', helperText: helper),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _todo(BuildContext context, String name) {
