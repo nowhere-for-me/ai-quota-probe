@@ -137,16 +137,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 是否需要自动刷新：没有缓存、或有账号从没取到过、或缓存超过 5 分钟。
-  bool get needsRefresh {
-    if (accounts.isEmpty) return false;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final at = lastRefreshAt;
-    if (at == null || now - at > const Duration(minutes: 5).inMilliseconds) {
-      return true;
-    }
-    return accounts.any((a) => (windowsByAccount[a.id] ?? const []).isEmpty);
-  }
+  /// 打开 App 就刷新：只要有账号，一律拉最新。
+  ///
+  /// 早先这里有「5 分钟内不重复刷新」的节流，但用户明确要求每次打开都刷；
+  /// 节流带来的「显示旧数却不说」比省流量更糟。
+  bool get needsRefresh => accounts.isNotEmpty;
 
   Future<void> refreshAll() async {
     loading = true;
@@ -172,9 +167,8 @@ class AppState extends ChangeNotifier {
     final sw = Stopwatch()..start();
     try {
       final secret = await secrets.read(acc.secretRef);
-      final ws = await provider.fetch(
-        AccountCtx(account: acc, dio: _dio, secret: secret),
-      );
+      final ctx = AccountCtx(account: acc, dio: _dio, secret: secret);
+      final ws = await _fetchWithRetry(provider, ctx, acc);
       sw.stop();
       _log(acc, ok: true, elapsedMs: sw.elapsedMilliseconds);
       await repo.replaceWindows(acc.id, ws);
@@ -241,6 +235,31 @@ class AppState extends ChangeNotifier {
   void clearLogs() {
     logs.clear();
     notifyListeners();
+  }
+
+  /// 网络抖动重试两次（300ms / 900ms）；鉴权、拦截、解析失败不重试——
+  /// 那三种重试只会更快被风控。
+  Future<List<QuotaWindow>> _fetchWithRetry(
+    QuotaProvider provider,
+    AccountCtx ctx,
+    Account acc, {
+    int attempts = 3,
+  }) async {
+    ProviderError lastError = const NetworkError();
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await provider.fetch(ctx);
+      } on ProviderError catch (e) {
+        lastError = e;
+        final retriable = e is NetworkError;
+        if (!retriable || i == attempts - 1) rethrow;
+        _log(acc,
+            ok: false,
+            message: '${e.userHint}（第 ${i + 1} 次，准备重试）');
+        await Future<void>.delayed(Duration(milliseconds: 300 * (i + 1) * 3));
+      }
+    }
+    throw lastError;
   }
 
   static String _statusFor(ProviderError e) => switch (e) {

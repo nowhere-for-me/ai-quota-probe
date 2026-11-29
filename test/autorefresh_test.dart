@@ -66,11 +66,13 @@ void main() {
     expect(state.needsRefresh, isTrue);
   });
 
-  test('刷新后记录时间戳，且不再需要刷新', () async {
+  test('刷新后记录时间戳；但下次打开仍会再刷（策略变更）', () async {
     await state.refreshAll();
     expect(provider.calls, 1);
-    expect(state.needsRefresh, isFalse);
     expect((await repo.setting('last_refresh_at')), isNotNull);
+    expect(state.lastRefresh, isNotNull);
+    // 用户选了「每次打开都刷新」，所以宁可多刷一次也不显示旧数
+    expect(state.needsRefresh, isTrue);
   });
 
   testWidgets('冷启动自动拉一次，不用手动下拉', (tester) async {
