@@ -72,7 +72,10 @@ void main() {
   });
 
   test('快照 5 分钟去重 + 历史查询 + 裁剪', () async {
-    final t0 = DateTime(2026, 1, 1, 12).millisecondsSinceEpoch;
+    // 必须用「相对现在」的时间：history() 只返回最近 30 天。
+    final t0 = DateTime.now()
+        .subtract(const Duration(days: 2))
+        .millisecondsSinceEpoch;
     await repo.appendSnapshot('w1', 10, at: t0);
     await repo.appendSnapshot('w1', 11, at: t0 + 60 * 1000); // 1 分钟后，丢弃
     await repo.appendSnapshot('w1', 12, at: t0 + 6 * 60 * 1000); // 6 分钟后，保留
