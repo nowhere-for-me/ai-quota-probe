@@ -147,8 +147,17 @@ class CheckinPage extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            // 主路径：用已保存的凭据走接口
+            FilledButton.tonal(
+              onPressed: state.checkinRunning
+                  ? null
+                  : () => state.runCheckin(account.id),
+              child: const Text('签到'),
+            ),
+            // 备用：网页会话（凭据失效但网页还登着时用）
             if (webCheckinConfigs.containsKey(account.platform))
-              FilledButton.tonal(
+              IconButton(
+                tooltip: '网页签到（备用）',
                 onPressed: state.checkinRunning
                     ? null
                     : () async {
@@ -164,14 +173,7 @@ class CheckinPage extends StatelessWidget {
                           await state.recordCheckinResult(account.id, r);
                         }
                       },
-                child: const Text('网页签到'),
-              )
-            else
-              FilledButton.tonal(
-                onPressed: state.checkinRunning
-                    ? null
-                    : () => state.runCheckin(account.id),
-                child: const Text('签到'),
+                icon: const Icon(Icons.language, size: 18),
               ),
           ],
         ),

@@ -4,6 +4,7 @@ import '../core/errors.dart';
 import '../core/models.dart';
 import 'models.dart';
 import 'platform.dart';
+import 'workbuddy_oauth.dart';
 
 /// WorkBuddy / CodeBuddy（腾讯）每日签到。
 ///
@@ -29,13 +30,20 @@ class WorkBuddyCheckin implements CheckinPlatform {
 
   @override
   String? validateSecret(String secret) {
-    final jwt = decodeJwt(secret.trim());
-    if (jwt == null) return '不是有效的 JWT，请从 WorkBuddy 客户端重新导入';
+    final s = secret.trim();
+    if (s.isEmpty) return '凭据为空';
+    // 扫码登录存的是 JSON；也兼容早期手填的裸 JWT
+    if (s.startsWith('{')) {
+      final cred = WorkBuddyCredential.parse(s);
+      if (cred.accessToken.isEmpty) return '凭据里没有 accessToken';
+      return null;
+    }
+    final jwt = decodeJwt(s);
+    if (jwt == null) return '不是有效的凭据，请用「扫码登录」重新授权';
     final exp = jwt['exp'];
     if (exp is num && exp * 1000 < DateTime.now().millisecondsSinceEpoch) {
-      return '这个 token 已经过期了，请重新登录后再导入';
+      return '这个 token 已经过期了，请重新扫码登录';
     }
-    if (jwt['sub'] == null) return 'token 里缺少用户 id';
     return null;
   }
 
@@ -51,14 +59,13 @@ class WorkBuddyCheckin implements CheckinPlatform {
     return _cnHost;
   }
 
-  Map<String, String> _headers(String token, String host) {
-    final sub = decodeJwt(token)?['sub']?.toString() ?? '';
+  Map<String, String> _headers(WorkBuddyCredential cred) {
     return {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-      'X-User-Id': sub,
-      'X-Domain': host,
+      'Authorization': 'Bearer ${cred.accessToken}',
+      if (cred.uid != null) 'X-User-Id': cred.uid!,
+      'X-Domain': cred.domain,
       'X-Product': 'SaaS',
       'User-Agent': _ua,
     };
@@ -71,10 +78,9 @@ class WorkBuddyCheckin implements CheckinPlatform {
     String secret, {
     bool Function()? isCancelled,
   }) async {
-    final token = secret.trim();
-    final host = hostFor(token);
-    final headers = _headers(token, host);
-    final base = 'https://$host';
+    final cred = WorkBuddyCredential.parse(secret);
+    final headers = _headers(cred);
+    final base = 'https://${cred.domain}';
 
     try {
       // 1) 先探：今日已签就不发领取请求
@@ -127,7 +133,7 @@ class WorkBuddyCheckin implements CheckinPlatform {
       if (status == 404) {
         return CheckinResult(
           CheckinStatus.skipped,
-          message: '$host 暂无签到活动（404）',
+          message: '${cred.domain} 暂无签到活动（404）',
         );
       }
       return CheckinResult(

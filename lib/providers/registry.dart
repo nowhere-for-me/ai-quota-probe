@@ -4,6 +4,7 @@ import 'openrouter.dart';
 import 'quota_provider.dart';
 import 'relay.dart';
 import 'siliconflow.dart';
+import 'workbuddy.dart';
 
 /// 应用启动时注册所有已实现的平台。
 ProviderRegistry buildDefaultRegistry() => ProviderRegistry([
@@ -12,6 +13,7 @@ ProviderRegistry buildDefaultRegistry() => ProviderRegistry([
       SiliconFlowProvider(),
       OpenRouterProvider(),
       RelayProvider(),
+      WorkBuddyProvider(),
     ]);
 
 /// 已知但尚未接入的平台，用于「添加账号」时灰显。

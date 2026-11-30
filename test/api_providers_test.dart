@@ -109,17 +109,21 @@ void main() {
     });
   });
 
-  test('默认注册表有 5 个平台且不重复', () {
+  test('默认注册表有 6 个平台且不重复', () {
     final r = buildDefaultRegistry();
-    expect(r.length, 5);
+    expect(r.length, 6);
     expect(r.byId('relay'), isNotNull);
+    expect(r.byId('workbuddy'), isNotNull);
     expect(r.byId('deepseek')!.displayName, 'DeepSeek');
     expect(r.byId('kimi'), isNotNull);
     expect(r.byId('siliconflow'), isNotNull);
     expect(r.byId('openrouter'), isNotNull);
-    for (final p in r.all.where((p) => p.id != 'relay')) {
+    // 中转站与 WorkBuddy 不是 apiKey 形态，单独断言
+    for (final p in r.all.where((p) => p.id != 'relay' && p.id != 'workbuddy')) {
       expect(p.windowHints, isNotEmpty);
       expect(p.authKind, AuthKind.apiKey);
     }
+    expect(r.byId('relay')!.authKind, AuthKind.relay);
+    expect(r.byId('workbuddy')!.authKind, AuthKind.session);
   });
 }

@@ -1,0 +1,121 @@
+import 'package:dio/dio.dart';
+
+import '../checkin/workbuddy_oauth.dart';
+import '../core/errors.dart';
+import '../core/models.dart';
+import 'http.dart';
+import 'quota_provider.dart';
+
+/// WorkBuddy / CodeBuddy 积分包查询。
+///
+///   POST {domain}/v2/billing/meter/get-user-resource
+///   body: {PageNumber, PageSize, ProductCode:"p_tcaca", Status:[0,3], 有效期范围}
+/// 响应：data.Response.Data.Accounts[]，每项是一个积分包。
+class WorkBuddyProvider implements QuotaProvider {
+  @override
+  String get id => 'workbuddy';
+  @override
+  String get displayName => 'WorkBuddy';
+  @override
+  AuthKind get authKind => AuthKind.session;
+  @override
+  List<String> get windowHints => ['credits'];
+
+  @override
+  Future<List<QuotaWindow>> fetch(AccountCtx ctx) async {
+    final cred = WorkBuddyCredential.parse(ctx.secret ?? '');
+    final now = DateTime.now();
+    final fmt = (DateTime d) =>
+        '${d.year}-${_p(d.month)}-${_p(d.day)} ${_p(d.hour)}:${_p(d.minute)}:${_p(d.second)}';
+
+    final res = await ctx.dio.post<dynamic>(
+      'https://${cred.domain}/v2/billing/meter/get-user-resource',
+      data: {
+        'PageNumber': 1,
+        'PageSize': 100,
+        'ProductCode': 'p_tcaca',
+        'Status': [0, 3],
+        'PackageEndTimeRangeBegin': fmt(now),
+        'PackageEndTimeRangeEnd':
+            fmt(now.add(const Duration(days: 4000))),
+      },
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer ${cred.accessToken}',
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          if (cred.uid != null) 'X-User-Id': cred.uid!,
+          'X-Domain': cred.domain,
+          if (cred.enterpriseId != null) 'X-Enterprise-Id': cred.enterpriseId!,
+          if (cred.enterpriseId != null) 'X-Tenant-Id': cred.enterpriseId!,
+        },
+        responseType: ResponseType.json,
+        validateStatus: (_) => true,
+        receiveTimeout: const Duration(seconds: 20),
+      ),
+    );
+
+    if (res.statusCode == 401 || res.statusCode == 403) throw const AuthExpired();
+    if (res.statusCode != 200) throw ParseFailed('HTTP ${res.statusCode}');
+
+    final body = res.data is Map
+        ? Map<String, dynamic>.from(res.data as Map)
+        : <String, dynamic>{};
+    if (parseNumber(body['code']) != 0) {
+      throw ParseFailed('接口返回：${body['msg'] ?? body['message'] ?? ''}');
+    }
+    return parseUserResource(body, ctx.account.id);
+  }
+
+  static String _p(int n) => n.toString().padLeft(2, '0');
+
+  static List<QuotaWindow> parseUserResource(
+    Map<String, dynamic> body,
+    String accountId,
+  ) {
+    final data = body['data'];
+    final wrapper = data is Map ? data['Response'] : null;
+    final inner = wrapper is Map ? wrapper['Data'] : null;
+    final accounts = inner is Map ? inner['Accounts'] : null;
+    if (accounts is! List) throw const ParseFailed('Accounts 缺失');
+
+    double total = 0;
+    double used = 0;
+    double remaining = 0;
+    for (final a in accounts) {
+      if (a is! Map) continue;
+      // 循环额度看 Cycle*，赠送包看 Capacity*
+      double pick(String a1, String a2) {
+        final v = parseNumber(a[a1]) ?? parseNumber(a[a2]) ?? 0;
+        return v;
+      }
+
+      final capTotal = pick('CapacitySizePrecise', 'CapacitySize');
+      final capUsed = pick('CapacityUsedPrecise', 'CapacityUsed');
+      final capRemain = pick('CapacityRemainPrecise', 'CapacityRemain');
+      final cycTotal = pick('CycleCapacitySizePrecise', 'CycleCapacitySize');
+      final cycUsed = pick('CycleCapacityUsedPrecise', 'CycleCapacityUsed');
+      final cycRemain = pick('CycleCapacityRemainPrecise', 'CycleCapacityRemain');
+
+      total += capTotal + cycTotal;
+      used += capUsed + cycUsed;
+      remaining += capRemain + cycRemain;
+    }
+
+    return [
+      QuotaWindow(
+        id: '${accountId}_credits',
+        accountId: accountId,
+        metric: 'credits',
+        kind: WindowKind.credits,
+        unit: '积分',
+        window: 'balance',
+        limitValue: total > 0 ? total : null,
+        used: total > 0 ? used : null,
+        remaining: remaining,
+        source: QuotaSource.api,
+        status: WindowStatus.ok,
+      ),
+    ];
+  }
+}

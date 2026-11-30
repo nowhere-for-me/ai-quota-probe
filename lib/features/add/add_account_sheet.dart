@@ -7,6 +7,8 @@ import '../../state/app_state.dart';
 import '../../checkin/platforms.dart';
 import '../../checkin/platform.dart';
 import '../login/web_login_page.dart';
+import '../login/workbuddy_login_page.dart';
+import '../../checkin/workbuddy_oauth.dart';
 import '../dashboard/dashboard_page.dart' show platformOptions;
 
 Future<void> showAddAccountSheet(BuildContext context, AppState state) {
@@ -46,6 +48,25 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
     final id = _platform;
     if (id == null) return null;
     return CheckinPlatforms().byId(id);
+  }
+
+  Future<void> _workbuddyLogin() async {
+    final cred = await Navigator.of(context).push<WorkBuddyCredential>(
+      MaterialPageRoute<WorkBuddyCredential>(
+        builder: (_) => const WorkBuddyLoginPage(),
+      ),
+    );
+    if (cred == null || !mounted) return;
+    setState(() {
+      _secret.text = cred.encode();
+      _error = null;
+      if (cred.nickname != null && cred.nickname!.isNotEmpty) {
+        _label.text = cred.nickname!;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已登录${cred.nickname == null ? '' : '：${cred.nickname}'}')),
+    );
   }
 
   Future<void> _loginAndFill() async {
@@ -157,7 +178,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_platform != null && webCheckinConfigs.containsKey(_platform)) ...[
+            if (_platform == 'workbuddy') ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -166,13 +187,20 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '这个平台的网页凭据是 HttpOnly Cookie，读不出来。'
-                  '可以不填 Key，直接保存，然后在「签到」页用网页会话签到。',
+                  '点上面的「扫码登录」，在打开的页面里登录即可，Key 会自动填入。'
+                  '登录后可同时看到积分与签到。',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ),
             ],
-            if (_checkinPlatform != null) ...[
+            if (_platform == 'workbuddy') ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _workbuddyLogin,
+                icon: const Icon(Icons.qr_code_2, size: 18),
+                label: const Text('扫码登录 WorkBuddy'),
+              ),
+            ] else if (_checkinPlatform != null) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _loginAndFill,
