@@ -68,9 +68,18 @@ class BailianBalanceProvider implements QuotaProvider {
   @override
   Future<List<QuotaWindow>> fetch(AccountCtx ctx) async {
     final secret = (ctx.secret ?? '').trim();
+    if (secret.startsWith('sk-')) {
+      throw const ParseFailed(
+        '这是 DashScope 模型 API Key，查不了余额。'
+        '要查百炼账户余额，请填阿里云 RAM 的「AccessKeyId:AccessKeySecret」。',
+      );
+    }
     final parts = secret.split(':');
     if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
-      throw const ParseFailed('百炼需要 AccessKeyId:AccessKeySecret 的格式');
+      throw const ParseFailed(
+        '格式应为 AccessKeyId:AccessKeySecret（中间是英文冒号，两段都要填）。'
+        '在阿里云控制台「AccessKey 管理」里创建。',
+      );
     }
     final ak = parts[0];
     final sk = parts[1];

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../state/app_state.dart';
 import '../add/add_account_sheet.dart';
+import '../balance/web_balance_page.dart';
 
 /// API 管理：账号列表、凭据掩码、增删。
 ///
@@ -108,6 +109,20 @@ class _ApiManagePageState extends State<ApiManagePage> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (a.authKind == AuthKind.relay && a.baseUrl != null)
+                            IconButton(
+                              tooltip: '网页读余额',
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => WebBalancePage(
+                                    baseUrl: a.baseUrl!,
+                                    title: '读余额 · ${a.label}',
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.language, size: 20),
+                            ),
                           IconButton(
                             tooltip: '删除',
                             onPressed: () => _confirmDelete(a),
