@@ -37,12 +37,12 @@ void main() {
     expect(describeIdentify(r), contains('DeepSeek'));
   });
 
-  test('千问能识别但不支持额度', () async {
+  test('千问能识别（用模型接口验 Key）', () async {
     final a = FakeAdapter('dashscope.aliyuncs.com');
     final r = await identifyKey(Dio()..httpClientAdapter = a, 'sk-qwen');
     expect(r!.probe.id, 'qwen');
-    expect(r.probe.supported, isFalse);
-    expect(describeIdentify(r), contains('暂'));
+    expect(r.probe.supported, isTrue);
+    expect(describeIdentify(r), contains('千问'));
   });
 
   test('都不匹配返回 null，不瞎猜', () async {

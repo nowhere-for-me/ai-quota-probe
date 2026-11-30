@@ -109,9 +109,9 @@ void main() {
     });
   });
 
-  test('默认注册表有 7 个平台且不重复', () {
+  test('默认注册表有 8 个平台且不重复', () {
     final r = buildDefaultRegistry();
-    expect(r.length, 7);
+    expect(r.length, 8);
     expect(r.byId('relay'), isNotNull);
     expect(r.byId('workbuddy'), isNotNull);
     expect(r.byId('deepseek')!.displayName, 'DeepSeek');
