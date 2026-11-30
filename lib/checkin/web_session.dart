@@ -13,14 +13,19 @@ class WebCheckinConfig {
     required this.origin,
     required this.statusPath,
     required this.claimPath,
+    this.usagePath,
   });
 
   final String provider;
 
   /// 需要先加载的站点根地址（为了拿到同源上下文）。
   final String origin;
+  /// 可以是同源路径，也可以是跨域的绝对 URL（Trae 就是后者）。
   final String statusPath;
   final String claimPath;
+
+  /// 可选：积分接口，用于在签到同时把积分读出来。
+  final String? usagePath;
 }
 
 /// 已知支持「网页会话签到」的平台。
@@ -33,6 +38,15 @@ const webCheckinConfigs = <String, WebCheckinConfig>{
     origin: 'https://www.codebuddy.cn',
     statusPath: '/v2/billing/meter/checkin-activity-status',
     claimPath: '/v2/billing/meter/daily-checkin',
+  ),
+  // Trae 的接口在 api.trae.cn，与网页不同源；实测 CORS 放行带 Cookie 的请求，
+  // 所以这里直接写绝对 URL。
+  'trae': WebCheckinConfig(
+    provider: 'trae',
+    origin: 'https://www.trae.cn',
+    statusPath: 'https://api.trae.cn/trae/api/v2/ug/checkin_credits/status',
+    claimPath: 'https://api.trae.cn/trae/api/v2/ug/checkin_credits/claim',
+    usagePath: 'https://api.trae.cn/trae/api/v2/pay/ide_user_ent_usage',
   ),
 };
 
@@ -113,14 +127,76 @@ WebCheckinDecision decideFromStatus(WebFetchResult r) {
   if (r.status == 401 || r.status == 403) return WebCheckinDecision.expired;
   if (r.status == 404) return WebCheckinDecision.noActivity;
   final code = (r.body['code'] ?? r.body['error_code']);
+  // 1001 = 未认证（两个平台的约定一致）
+  if (code is num && code == 1001) return WebCheckinDecision.expired;
   if (code is num && code != 0) return WebCheckinDecision.failed;
-  final data = r.body['data'];
-  if (data is Map) {
-    if (data['today_checked_in'] == true || data['checked_in'] == true) {
+  // WorkBuddy: data.today_checked_in / data.checked_in
+  // Trae: 顶层 checked_in
+  for (final holder in [r.body, r.body['data']]) {
+    if (holder is Map &&
+        (holder['today_checked_in'] == true || holder['checked_in'] == true)) {
       return WebCheckinDecision.already;
     }
   }
   return WebCheckinDecision.needClaim;
+}
+
+/// 从积分接口的返回里读「剩余 / 总量」。两个平台的字段路径不同，这里都试一遍。
+({double? remaining, double? total}) readCredits(WebFetchResult r) {
+  if (!r.ok) return (remaining: null, total: null);
+  final body = r.body;
+  // WorkBuddy: data.Response.Data.Accounts[]
+  final accounts = _deep(body, ['data', 'Response', 'Data', 'Accounts']);
+  if (accounts is List) {
+    double rem = 0, total = 0;
+    for (final a in accounts) {
+      if (a is! Map) continue;
+      double n(String k1, String k2) =>
+          _num(a[k1]) ?? _num(a[k2]) ?? 0;
+      rem += n('CapacityRemainPrecise', 'CapacityRemain') +
+          n('CycleCapacityRemainPrecise', 'CycleCapacityRemain');
+      total += n('CapacitySizePrecise', 'CapacitySize') +
+          n('CycleCapacitySizePrecise', 'CycleCapacitySize');
+    }
+    return (remaining: rem, total: total == 0 ? null : total);
+  }
+  // Trae: usage_summary {total_amount, consumed_amount}
+  final summary = body['usage_summary'];
+  if (summary is Map) {
+    final total = _num(summary['total_amount']);
+    final used = _num(summary['consumed_amount']) ?? 0;
+    if (total != null) return (remaining: total - used, total: total);
+  }
+  // Trae: user_entitlement_pack_list
+  final packs = body['user_entitlement_pack_list'];
+  if (packs is List) {
+    double total = 0, used = 0;
+    for (final p in packs) {
+      if (p is! Map) continue;
+      final base = p['entitlement_base_info'];
+      final limit = base is Map ? _num(base['quota']?['credits_limit']) : null;
+      if (limit == null) continue;
+      total += limit;
+      used += _num(p['usage']?['credits_amount']) ?? 0;
+    }
+    return (remaining: total - used, total: total == 0 ? null : total);
+  }
+  return (remaining: null, total: null);
+}
+
+double? _num(Object? v) {
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v);
+  return null;
+}
+
+Object? _deep(Object? root, List<String> path) {
+  Object? cur = root;
+  for (final k in path) {
+    if (cur is! Map) return null;
+    cur = cur[k];
+  }
+  return cur;
 }
 
 /// claim 返回是否算成功，以及能拿到多少积分。
@@ -133,8 +209,11 @@ WebCheckinDecision decideFromStatus(WebFetchResult r) {
   }
   final code = r.body['code'] ?? r.body['error_code'];
   final msg = (r.body['msg'] ?? r.body['message'] ?? '').toString();
-  final isAlready = RegExp(r'已签到|签到过|重复|already', caseSensitive: false)
+  final isAlready = RegExp(r'已签到|签到过|重复|already|checked_in', caseSensitive: false)
       .hasMatch(msg);
+  if (code is num && code == 9074) {
+    return (ok: false, already: false, gain: null, message: '设备号被拒（9074），请用网页再试一次');
+  }
 
   if (r.status >= 200 && r.status < 300 && (code == null || code == 0)) {
     final data = r.body['data'];

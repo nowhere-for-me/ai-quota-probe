@@ -91,11 +91,62 @@ void main() {
     });
   });
 
-  test('WorkBuddy 有网页会话配置，Trae 没有（跨源）', () {
-    expect(webCheckinConfigs.containsKey('workbuddy'), isTrue);
-    expect(webCheckinConfigs.containsKey('trae'), isFalse);
-    final c = webCheckinConfigs['workbuddy']!;
-    expect(c.statusPath, contains('checkin-activity-status'));
-    expect(c.claimPath, contains('daily-checkin'));
+  test('WorkBuddy 与 Trae 都有网页会话配置', () {
+    final wb = webCheckinConfigs['workbuddy']!;
+    expect(wb.statusPath, contains('checkin-activity-status'));
+    expect(wb.claimPath, contains('daily-checkin'));
+
+    final tr = webCheckinConfigs['trae']!;
+    // Trae 是跨域，必须是绝对 URL
+    expect(tr.statusPath, startsWith('https://api.trae.cn'));
+    expect(tr.claimPath, contains('checkin_credits/claim'));
+    expect(tr.usagePath, contains('ide_user_ent_usage'));
+  });
+
+  test('Trae 顶层 checked_in 也能识别为已签', () {
+    final r = parseFetchResult(wrap(status: 200, body: {'checked_in': true, 'code': 0}));
+    expect(decideFromStatus(r), WebCheckinDecision.already);
+  });
+
+  test('code 1001 视为未认证', () {
+    final r = parseFetchResult(wrap(status: 200, body: {'code': 1001}));
+    expect(decideFromStatus(r), WebCheckinDecision.expired);
+  });
+
+  group('积分读取', () {
+    test('WorkBuddy 积分包', () {
+      final r = parseFetchResult(wrap(status: 200, body: {
+        'code': 0,
+        'data': {
+          'Response': {
+            'Data': {
+              'Accounts': [
+                {
+                  'CapacitySizePrecise': 1000,
+                  'CapacityRemainPrecise': 600,
+                }
+              ]
+            }
+          }
+        }
+      }));
+      final c = readCredits(r);
+      expect(c.remaining, 600);
+      expect(c.total, 1000);
+    });
+
+    test('Trae usage_summary', () {
+      final r = parseFetchResult(wrap(status: 200, body: {
+        'usage_summary': {'total_amount': 5000, 'consumed_amount': 1200}
+      }));
+      final c = readCredits(r);
+      expect(c.remaining, 3800);
+      expect(c.total, 5000);
+    });
+
+    test('读不到就返回 null，不瞎猜 0', () {
+      final r = parseFetchResult(wrap(status: 200, body: {'code': 0}));
+      expect(readCredits(r).remaining, isNull);
+    });
   });
 }

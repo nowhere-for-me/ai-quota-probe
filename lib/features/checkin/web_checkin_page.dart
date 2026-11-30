@@ -65,19 +65,37 @@ class _WebCheckinPageState extends State<WebCheckinPage> {
         return;
       }
 
+      // 顺手读一次积分（有的平台签到和积分是分开的接口）
+      if (widget.config.usagePath != null) {
+        setState(() => _stage = '正在读取积分…');
+      }
       setState(() => _stage = '正在领取…');
       final claimRaw = await _controller!.evaluateJavascript(
         source: buildFetchScript(widget.config.claimPath),
       );
       final claim = readClaim(parseFetchResult(claimRaw.toString()));
+      String extra = '';
+      final usagePath = widget.config.usagePath;
+      if (usagePath != null) {
+        try {
+          final usageRaw = await _controller!.evaluateJavascript(
+            source: buildFetchScript(usagePath),
+          );
+          final c = readCredits(parseFetchResult(usageRaw.toString()));
+          if (c.remaining != null) {
+            extra = ' · 剩余积分 ${c.remaining!.toStringAsFixed(0)}'
+                '${c.total != null ? '/${c.total!.toStringAsFixed(0)}' : ''}';
+          }
+        } catch (_) {}
+      }
       if (claim.ok) {
         _finish(CheckinResult(
           CheckinStatus.ok,
           gain: claim.gain,
-          message: claim.message,
+          message: '${claim.message}$extra',
         ));
       } else if (claim.already) {
-        _finish(const CheckinResult(CheckinStatus.already, message: '今天已签到'));
+        _finish(CheckinResult(CheckinStatus.already, message: '今天已签到$extra'));
       } else {
         setState(() {
           _stage = '领取失败';
