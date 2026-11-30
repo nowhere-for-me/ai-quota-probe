@@ -15,3 +15,10 @@ build/
 
 # OS
 .DS_Store
+# 签名与密钥（绝不能入库）
+*.jks
+*.keystore
+key.properties
+.env
+.env.*
+secrets.json
