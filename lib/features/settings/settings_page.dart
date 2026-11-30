@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../backup/backup.dart';
 import '../../core/valuation.dart';
 import '../logs/log_panel_page.dart';
+import '../manage/api_manage_page.dart';
 
 import '../../state/app_state.dart';
 import '../debug/debug_page.dart';
@@ -43,6 +44,18 @@ class SettingsPage extends StatelessWidget {
                 '${state.creditRates.length} 个自定义单价 · 其余用默认值'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openRates(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('API 管理'),
+            subtitle: const Text('查看/删除账号与凭据（需密码）'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ApiManagePage(state: state),
+              ),
+            ),
           ),
           const Divider(),
           const _SectionHeader('数据'),

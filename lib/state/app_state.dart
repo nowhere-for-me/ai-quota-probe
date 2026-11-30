@@ -10,6 +10,7 @@ import '../data/secrets.dart';
 import '../checkin/models.dart';
 import '../checkin/platforms.dart';
 import '../checkin/web_session.dart';
+import '../data/lock.dart';
 import '../providers/quota_provider.dart';
 
 /// 一条刷新日志。
@@ -69,6 +70,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 是否设过密码（保护 API 管理页）。
+  bool hasPasscode = false;
+
+  /// 设置/校验密码。
+  Future<void> setPasscode(String passcode) async {
+    final salt = _hasher.newSalt();
+    await repo.setSetting('lock.salt', salt);
+    await repo.setSetting('lock.hash', _hasher.hash(passcode, salt));
+    hasPasscode = true;
+    notifyListeners();
+  }
+
+  Future<bool> verifyPasscode(String passcode) async {
+    final salt = await repo.setting('lock.salt');
+    final hash = await repo.setting('lock.hash');
+    if (salt == null || hash == null) return false;
+    return _hasher.verify(passcode, salt, hash);
+  }
+
+  Future<void> clearPasscode() async {
+    await repo.setSetting('lock.salt', '');
+    await repo.setSetting('lock.hash', '');
+    hasPasscode = false;
+    notifyListeners();
+  }
+
+  final _hasher = PasscodeHasher();
+
   /// 用户覆盖过的积分单价（平台 → 元/积分），来自设置。
   Map<String, double> creditRates = {};
 
@@ -122,6 +151,7 @@ class AppState extends ChangeNotifier {
     windowsByAccount = map;
     onboarded = (await repo.setting('onboarded')) == '1';
     await _loadRates();
+    hasPasscode = (await repo.setting('lock.hash') ?? '').isNotEmpty;
     lastRefreshAt = int.tryParse(await repo.setting('last_refresh_at') ?? '');
     notifyListeners();
   }
@@ -248,6 +278,15 @@ class AppState extends ChangeNotifier {
 
     accounts = await repo.accounts();
     if (notify) notifyListeners();
+  }
+
+  /// 取某账号的凭据掩码（不解密展示明文）。
+  Future<String> maskedSecret(String accountId) async {
+    final acc = _find(accountId);
+    if (acc == null) return '';
+    final v = await secrets.read(acc.secretRef);
+    if (v == null || v.isEmpty) return '（空）';
+    return maskSecret(v);
   }
 
   Account? _find(String id) {

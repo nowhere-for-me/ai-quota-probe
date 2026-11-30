@@ -9,6 +9,8 @@ import '../../checkin/platform.dart';
 import '../login/web_login_page.dart';
 import '../login/workbuddy_login_page.dart';
 import '../../checkin/workbuddy_oauth.dart';
+import '../../providers/identify.dart';
+import 'package:dio/dio.dart';
 import '../dashboard/dashboard_page.dart' show platformOptions;
 
 Future<void> showAddAccountSheet(BuildContext context, AppState state) {
@@ -48,6 +50,25 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
     final id = _platform;
     if (id == null) return null;
     return CheckinPlatforms().byId(id);
+  }
+
+  Future<void> _identify() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await identifyKey(Dio(), _secret.text);
+      if (!mounted) return;
+      if (r != null && r.probe.supported) {
+        setState(() => _platform = r.probe.id);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(describeIdentify(r))),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _workbuddyLogin() async {
@@ -178,6 +199,15 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_secret.text.trim().isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _identify,
+                  icon: const Icon(Icons.search, size: 16),
+                  label: const Text('识别这是哪个平台'),
+                ),
+              ),
             if (_platform == 'workbuddy') ...[
               const SizedBox(height: 8),
               Container(
@@ -193,6 +223,15 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                 ),
               ),
             ],
+            if (_secret.text.trim().isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _identify,
+                  icon: const Icon(Icons.search, size: 16),
+                  label: const Text('识别这是哪个平台'),
+                ),
+              ),
             if (_platform == 'workbuddy') ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
