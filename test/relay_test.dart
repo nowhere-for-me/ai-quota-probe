@@ -58,6 +58,24 @@ void main() {
         throwsA(isA<ParseFailed>()));
   });
 
+  group('base URL 规范化', () {
+    test('去掉尾部斜杠', () {
+      expect(RelayProvider.normalizeBase('https://x.com/'), 'https://x.com');
+      expect(RelayProvider.normalizeBase('https://x.com///'), 'https://x.com');
+    });
+
+    test('去掉用户顺手带的 /v1 与 /api', () {
+      expect(RelayProvider.normalizeBase('https://x.com/v1'), 'https://x.com');
+      expect(RelayProvider.normalizeBase('https://x.com/api'), 'https://x.com');
+      expect(RelayProvider.normalizeBase('https://x.com/v1/'), 'https://x.com');
+    });
+
+    test('保留子路径', () {
+      expect(RelayProvider.normalizeBase('https://x.com/relay'),
+          'https://x.com/relay');
+    });
+  });
+
   test('注册表包含中转站，共 6 个', () {
     final r = buildDefaultRegistry();
     expect(r.length, 6);

@@ -123,7 +123,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
         secret: secret.isEmpty && webMode ? 'web-session' : secret,
         baseUrl: _isRelay ? _baseUrl.text.trim() : null,
         quotaPerUnit: _isRelay
-            ? (double.tryParse(_quotaPerUnit.text.trim()) ?? 500000)
+            ? double.tryParse(_quotaPerUnit.text.trim())
             : null,
       );
       if (mounted) Navigator.of(context).pop();
@@ -239,8 +239,8 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                 controller: _quotaPerUnit,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: '额度换算系数',
-                  helperText: '多少 quota 记作 1 美元；new-api 默认 500000',
+                  labelText: '额度换算系数（可留空）',
+                  helperText: '留空则自动读站点的 quota_per_unit；读不到按 500000',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

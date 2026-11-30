@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../core/errors.dart';
 import '../core/models.dart';
 import 'http.dart';
@@ -23,24 +25,43 @@ class RelayProvider implements QuotaProvider {
   /// new-api 默认 500000 quota = $1。
   static const defaultQuotaPerUnit = 500000.0;
 
+  /// 规范化 base URL：去尾部斜杠，并去掉用户常顺手带上的 `/v1`、`/api`。
+  ///
+  /// 不然 `https://x.com/v1` + `/v1/dashboard/...` 会拼成 `/v1/v1/...`，全线 404。
+  static String normalizeBase(String raw) {
+    var s = raw.trim();
+    s = s.replaceAll(RegExp(r'/+$'), '');
+    s = s.replaceAll(RegExp(r'/(v1|api)$', caseSensitive: false), '');
+    return s;
+  }
+
   @override
   Future<List<QuotaWindow>> fetch(AccountCtx ctx) async {
     final base = ctx.account.baseUrl;
     if (base == null || base.trim().isEmpty) {
       throw const ParseFailed('中转站缺少 baseUrl');
     }
-    final root = base.trim().replaceAll(RegExp(r'/+$'), '');
+    final root = normalizeBase(base);
     final headers = {'Authorization': 'Bearer ${ctx.secret}'};
-    final unit = ctx.account.quotaPerUnit ?? defaultQuotaPerUnit;
+    var unit = ctx.account.quotaPerUnit ?? defaultQuotaPerUnit;
 
-    ProviderError firstError = const ParseFailed('三种余额接口都没匹配上');
+    // 先探一下站点信息：能读到 quota_per_unit 就用它校准换算系数
+    final probe = await _probeStatus(ctx.dio, root, headers);
+    if (probe != null) {
+      final detected = parseNumber(probe['quota_per_unit']);
+      if (ctx.account.quotaPerUnit == null && detected != null && detected > 0) {
+        unit = detected;
+      }
+    }
+
+    final failures = <String>[];
 
     // 1. new-api / one-api
     try {
       final json = await getJson(ctx.dio, '$root/api/user/self', headers: headers);
       return parseNewApi(json, ctx.account.id, quotaPerUnit: unit);
     } on ProviderError catch (e) {
-      firstError = e;
+      failures.add('/api/user/self: ${e.message}');
     }
 
     // 2. OpenAI 兼容账单
@@ -56,17 +77,40 @@ class RelayProvider implements QuotaProvider {
         headers: headers,
       );
       return parseOpenAiBilling(sub, usage, ctx.account.id);
-    } on ProviderError {
-      // 继续试下一种
+    } on ProviderError catch (e) {
+      failures.add('/v1/dashboard/billing: ${e.message}');
     }
 
     // 3. OpenRouter 风格
     try {
       final json = await getJson(ctx.dio, '$root/v1/credits', headers: headers);
       return parseCredits(json, ctx.account.id);
-    } on ProviderError {
-      throw firstError;
+    } on ProviderError catch (e) {
+      failures.add('/v1/credits: ${e.message}');
     }
+
+    // 全都失败：把每个候选的结果带出来，用户能直接看出是 401 还是 404
+    throw ParseFailed(
+      '三种余额接口都没匹配上（$root）\n${failures.join('\n')}',
+    );
+  }
+
+  /// 站点公开信息（new-api 的 /api/status）。读不到不算失败。
+  Future<Map<String, dynamic>?> _probeStatus(
+    Dio dio,
+    String root,
+    Map<String, String> headers,
+  ) async {
+    for (final path in const ['/api/status', '/api/status/']) {
+      try {
+        final json = await getJson(dio, '$root$path', headers: headers);
+        final data = json['data'];
+        if (data is Map) return Map<String, dynamic>.from(data);
+      } catch (_) {
+        // 忽略：这只是锦上添花
+      }
+    }
+    return null;
   }
 
   static List<QuotaWindow> parseNewApi(
