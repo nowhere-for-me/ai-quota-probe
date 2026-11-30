@@ -30,23 +30,14 @@ class WebCheckinConfig {
 
 /// 已知支持「网页会话签到」的平台。
 ///
-/// Trae 不在这里：它的签到接口在 `api.trae.cn`，与网页 `www.trae.cn` 不同源，
-/// 浏览器会以 CORS 拒绝携带 Cookie 的请求。
+/// 只放「网页登录态能直接调通」的平台。Trae 已移除：
+/// 它的接口在 api.trae.cn，网页会话调用返回 1001 未认证，签到不可行。
 const webCheckinConfigs = <String, WebCheckinConfig>{
   'workbuddy': WebCheckinConfig(
     provider: 'workbuddy',
     origin: 'https://www.codebuddy.cn',
     statusPath: '/v2/billing/meter/checkin-activity-status',
     claimPath: '/v2/billing/meter/daily-checkin',
-  ),
-  // Trae 的接口在 api.trae.cn，与网页不同源；实测 CORS 放行带 Cookie 的请求，
-  // 所以这里直接写绝对 URL。
-  'trae': WebCheckinConfig(
-    provider: 'trae',
-    origin: 'https://www.trae.cn',
-    statusPath: 'https://api.trae.cn/trae/api/v2/ug/checkin_credits/status',
-    claimPath: 'https://api.trae.cn/trae/api/v2/ug/checkin_credits/claim',
-    usagePath: 'https://api.trae.cn/trae/api/v2/pay/ide_user_ent_usage',
   ),
 };
 

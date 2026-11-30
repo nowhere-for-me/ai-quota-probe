@@ -76,9 +76,9 @@ void main() {
     });
   });
 
-  test('注册表包含中转站，共 6 个', () {
+  test('注册表包含中转站，共 7 个', () {
     final r = buildDefaultRegistry();
-    expect(r.length, 6);
+    expect(r.length, 7);
     expect(r.byId('relay')!.authKind, AuthKind.relay);
   });
 }

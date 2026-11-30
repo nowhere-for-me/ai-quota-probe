@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_quota/checkin/models.dart';
 import 'package:ai_quota/checkin/platform.dart';
-import 'package:ai_quota/checkin/trae.dart';
 import 'package:ai_quota/checkin/workbuddy.dart';
 import 'package:ai_quota/core/models.dart';
 
@@ -119,82 +118,6 @@ void main() {
     test('国际版 token 走 .ai 域名', () {
       final intl = jwt({'sub': 'u1', 'iss': 'https://www.codebuddy.ai/x'});
       expect(WorkBuddyCheckin.hostFor(intl), 'www.codebuddy.ai');
-    });
-  });
-
-  group('Trae', () {
-    final platform = TraeCheckin();
-    final token = jwt({
-      'data': {'id': 12345},
-      'iss': 'trae',
-    });
-
-    test('设备号必须是纯数字，且同 uid 稳定、跨 uid 不同', () {
-      final a = platform.deviceFor('u1');
-      final b = platform.deviceFor('u1');
-      final c = platform.deviceFor('u2');
-      // 与上游实现保持一致：48..57 拼成的纯数字串（服务端只校验「全是数字」）
-      expect(a.deviceId, matches(RegExp(r'^\d{8,}$')));
-      expect(a.deviceId, b.deviceId, reason: '同账号必须稳定');
-      expect(a.deviceId, isNot(c.deviceId));
-    });
-
-    test('已签过直接 already，不发 claim', () async {
-      final a = FakeAdapter((req) async {
-        if (req.path.contains('/status')) {
-          return json({'code': 0, 'data': {'checked_in': true}});
-        }
-        return json({'code': 0});
-      });
-      final r = await platform.run(dio(a), acc('trae'), token);
-      expect(r.status, CheckinStatus.already);
-      expect(a.seen.length, 1);
-    });
-
-    test('未签 → claim 成功并带回积分', () async {
-      final a = FakeAdapter((req) async {
-        if (req.path.contains('/status')) {
-          return json({'code': 0, 'data': {'checked_in': false, 'credits': 150}});
-        }
-        return json({'code': 0, 'data': {'credits': 150}});
-      });
-      final r = await platform.run(dio(a), acc('trae'), token);
-      expect(r.status, CheckinStatus.ok);
-      expect(r.gain, 150);
-      expect(a.seen.length, 2);
-    });
-
-    test('9074 → 换设备号重试后成功', () async {
-      var claims = 0;
-      final a = FakeAdapter((req) async {
-        if (req.path.contains('/status')) {
-          return json({'code': 0, 'data': {'checked_in': false}});
-        }
-        claims++;
-        if (claims == 1) return json({'code': 9074, 'message': 'device rejected'});
-        return json({'code': 0, 'data': {'credits': 150}});
-      });
-      final r = await platform.run(dio(a), acc('trae'), token);
-      expect(r.status, CheckinStatus.ok);
-      expect(claims, 2);
-      // 两次 claim 用的设备号必须不同
-      final devices = a.seen
-          .where((r) => r.path.contains('/claim'))
-          .map((r) => r.headers['x-device-id'])
-          .toList();
-      expect(devices.first, isNot(devices.last));
-    });
-
-    test('code 1001 归 expired', () async {
-      final a = FakeAdapter((_) async => json({'code': 1001, 'message': 'jwt revoked'}));
-      final r = await platform.run(dio(a), acc('trae'), token);
-      expect(r.status, CheckinStatus.expired);
-    });
-
-    test('authorization 必须是 Cloud-IDE-JWT 前缀', () async {
-      final a = FakeAdapter((_) async => json({'code': 0, 'data': {'checked_in': true}}));
-      await platform.run(dio(a), acc('trae'), token);
-      expect('${a.seen.first.headers['authorization']}', startsWith('Cloud-IDE-JWT '));
     });
   });
 

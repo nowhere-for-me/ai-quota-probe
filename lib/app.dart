@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'features/add/add_account_sheet.dart';
@@ -50,6 +51,12 @@ class _AppShellState extends State<AppShell> {
     // 「打开 App 自动刷新」：有账号且缓存为空/过期时，首帧后自己拉一次。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.state.needsRefresh) widget.state.refreshAll();
+      // 启动时静默查一次更新（仅正式包；测试/调试不联网）
+      if (kReleaseMode) {
+        Future<void>.delayed(const Duration(seconds: 4), () {
+          if (mounted) checkAndPromptUpdate(context, silent: true);
+        });
+      }
     });
   }
 

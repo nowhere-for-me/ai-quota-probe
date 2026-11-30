@@ -4,6 +4,7 @@ import 'openrouter.dart';
 import 'quota_provider.dart';
 import 'relay.dart';
 import 'siliconflow.dart';
+import 'qwen_bailian.dart';
 import 'workbuddy.dart';
 
 /// 应用启动时注册所有已实现的平台。
@@ -14,6 +15,7 @@ ProviderRegistry buildDefaultRegistry() => ProviderRegistry([
       OpenRouterProvider(),
       RelayProvider(),
       WorkBuddyProvider(),
+      BailianBalanceProvider(),
     ]);
 
 /// 已知但尚未接入的平台，用于「添加账号」时灰显。

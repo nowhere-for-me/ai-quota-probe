@@ -1,8 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart';
 
 import '../../backup/backup.dart';
+import '../../core/app_version.dart';
 import '../../core/valuation.dart';
+import '../../services/update_check.dart';
 import '../logs/log_panel_page.dart';
 import '../manage/api_manage_page.dart';
 
@@ -108,7 +112,9 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('版本'),
-            subtitle: Text('聚核 0.1.0 · ${t.brightness.name}'),
+            subtitle: Text('聚核 $appVersion · ${t.brightness.name}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => checkAndPromptUpdate(context),
           ),
         ],
       ),
@@ -304,4 +310,47 @@ class _RateSheet extends StatelessWidget {
     );
     if (v != null) await state.setCreditRate(platform, v > 0 ? v : null);
   }
+}
+
+
+/// 检查更新：有新版本就弹窗，按钮直接打开下载页。
+Future<void> checkAndPromptUpdate(BuildContext context, {bool silent = false}) async {
+  final dio = Dio();
+  final rel = await fetchLatestRelease(dio);
+  if (!context.mounted) return;
+  if (rel == null || !isNewer(rel.version, appVersion)) {
+    if (!silent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已是最新版本（$appVersion）')),
+      );
+    }
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('发现新版本 ${rel.version}'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 320),
+        child: SingleChildScrollView(
+          child: Text(rel.body.isEmpty ? '（无更新说明）' : rel.body,
+              style: const TextStyle(fontSize: 12)),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('稍后'),
+        ),
+        FilledButton(
+          onPressed: () {
+            Navigator.pop(ctx);
+            final url = rel.apkUrl ?? rel.pageUrl;
+            if (url.isNotEmpty) launchUrl(Uri.parse(url));
+          },
+          child: const Text('去下载'),
+        ),
+      ],
+    ),
+  );
 }

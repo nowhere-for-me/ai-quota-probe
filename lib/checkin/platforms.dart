@@ -1,12 +1,11 @@
 import 'platform.dart';
-import 'trae.dart';
 import 'workbuddy.dart';
 
 /// 已实现的签到平台。
 class CheckinPlatforms {
   CheckinPlatforms([List<CheckinPlatform>? initial])
       : _byId = {
-          for (final p in initial ?? [WorkBuddyCheckin(), TraeCheckin()]) p.provider: p,
+          for (final p in initial ?? [WorkBuddyCheckin()]) p.provider: p,
         };
 
   final Map<String, CheckinPlatform> _byId;

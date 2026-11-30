@@ -60,7 +60,7 @@ class _WebCheckinPageState extends State<WebCheckinPage> {
       if (decision == WebCheckinDecision.failed) {
         setState(() {
           _stage = '状态查询失败';
-          _error = status.error ?? '返回异常（HTTP ${status.status}）';
+          _error = _describe(status);
         });
         return;
       }
@@ -99,7 +99,7 @@ class _WebCheckinPageState extends State<WebCheckinPage> {
       } else {
         setState(() {
           _stage = '领取失败';
-          _error = claim.message;
+          _error = '${claim.message} · ${_describe(parseFetchResult(claimRaw.toString()))}';
         });
       }
     } catch (e) {
@@ -110,6 +110,14 @@ class _WebCheckinPageState extends State<WebCheckinPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// 把原始返回压成一行，失败时给用户看，便于定位是未登录还是字段变了。
+  String _describe(WebFetchResult r) {
+    if (!r.ok) return r.error ?? '请求失败';
+    final body = r.body.toString();
+    final clip = body.length > 160 ? '${body.substring(0, 160)}…' : body;
+    return 'HTTP ${r.status} $clip';
   }
 
   void _finish(CheckinResult result) {
