@@ -32,9 +32,18 @@ Future<Map<String, dynamic>> getJson(
   final data = res.data;
   if (data is Map<String, dynamic>) return data;
   if (data is String) {
-    throw const ParseFailed('响应不是 JSON 对象');
+    throw ParseFailed('响应不是 JSON：${redactSnippet(data)}');
   }
-  throw const ParseFailed('响应类型异常');
+  throw ParseFailed('响应类型异常：${data.runtimeType}');
+}
+
+/// 把响应片段压成一行并脱敏，用于错误信息（日志里能看，但不泄露凭据）。
+String redactSnippet(Object? raw, {int max = 160}) {
+  var s = (raw ?? '').toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  s = s.replaceAll(RegExp(r'sk-[A-Za-z0-9_-]{6,}'), 'sk-***');
+  s = s.replaceAll(RegExp(r'Bearer\s+[A-Za-z0-9._-]{8,}'), 'Bearer ***');
+  s = s.replaceAll(RegExp(r'eyJ[A-Za-z0-9._-]{20,}'), '<jwt>');
+  return s.length > max ? '${s.substring(0, max)}…' : s;
 }
 
 /// 宽松的数字解析：兼容 12 / 12.5 / "12.50" 三种写法。

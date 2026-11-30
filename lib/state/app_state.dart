@@ -264,7 +264,7 @@ class AppState extends ChangeNotifier {
       lastErrorByAccount[acc.id] = (e.userHint, DateTime.now());
       _log(acc,
           ok: false,
-          message: e.userHint,
+          message: '${e.userHint} · ${_clip(e.message)}',
           elapsedMs: sw.elapsedMilliseconds);
       // 只改状态，不动已有窗口 —— 这是「失败不写 0」的落点。
       await repo.saveAccount(acc.copyWith(status: _statusFor(e)));
@@ -354,6 +354,9 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  static String _clip(String s) =>
+      s.length > 220 ? '${s.substring(0, 220)}…' : s;
 
   void _log(
     Account a, {

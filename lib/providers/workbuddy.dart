@@ -69,15 +69,33 @@ class WorkBuddyProvider implements QuotaProvider {
 
   static String _p(int n) => n.toString().padLeft(2, '0');
 
+  /// 递归找键名（忽略大小写）对应的数组，最多下钻 5 层。
+  static List<dynamic>? _findList(Object? node, String key, [int depth = 0]) {
+    if (depth > 5) return null;
+    if (node is List) return node;
+    if (node is! Map) return null;
+    for (final e in node.entries) {
+      if (e.key.toString().toLowerCase() == key && e.value is List) {
+        return e.value as List;
+      }
+    }
+    for (final v in node.values) {
+      final found = _findList(v, key, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
   static List<QuotaWindow> parseUserResource(
     Map<String, dynamic> body,
     String accountId,
   ) {
-    final data = body['data'];
-    final wrapper = data is Map ? data['Response'] : null;
-    final inner = wrapper is Map ? wrapper['Data'] : null;
-    final accounts = inner is Map ? inner['Accounts'] : null;
-    if (accounts is! List) throw const ParseFailed('Accounts 缺失');
+    // 响应套了几层信封（data.Response.Data.Accounts），但层级/大小写会变，
+    // 这里递归找第一个像 Accounts 的数组。
+    final accounts = _findList(body, 'accounts');
+    if (accounts == null) {
+      throw ParseFailed('Accounts 缺失：${redactSnippet(body)}');
+    }
 
     double total = 0;
     double used = 0;

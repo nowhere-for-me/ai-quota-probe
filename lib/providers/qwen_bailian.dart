@@ -119,6 +119,39 @@ class BailianBalanceProvider implements QuotaProvider {
     return parseBalance(body, ctx.account.id);
   }
 
+  static num? _findNumber(Object? node, String key, [int depth = 0]) {
+    if (depth > 5) return null;
+    if (node is num) return node;
+    if (node is String) return null;
+    if (node is! Map) return null;
+    for (final e in node.entries) {
+      if (e.key.toString().toLowerCase() == key) {
+        final v = e.value;
+        if (v is num) return v;
+        return double.tryParse('$v');
+      }
+    }
+    for (final v in node.values) {
+      final found = _findNumber(v, key, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  static String? _findString(Object? node, String key, [int depth = 0]) {
+    if (depth > 5 || node is! Map) return null;
+    for (final e in node.entries) {
+      if (e.key.toString().toLowerCase() == key && e.value is String) {
+        return e.value as String;
+      }
+    }
+    for (final v in node.values) {
+      final found = _findString(v, key, depth + 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
   static String _isoUtc(DateTime t) {
     final u = t.toUtc();
     String p(int n) => n.toString().padLeft(2, '0');
@@ -130,11 +163,14 @@ class BailianBalanceProvider implements QuotaProvider {
     Map<String, dynamic> body,
     String accountId,
   ) {
-    final data = body['Data'];
-    if (data is! Map) throw const ParseFailed('Data 缺失');
-    final amount = parseNumber(data['AvailableAmount']);
-    if (amount == null) throw const ParseFailed('AvailableAmount 缺失');
-    final currency = (data['Currency'] as String?) ?? 'CNY';
+    // 不同版本的 BSS 响应层级不一样，递归找字段
+    final amount = (_findNumber(body, 'availableamount') ??
+            _findNumber(body, 'availablecashamount'))
+        ?.toDouble();
+    if (amount == null) {
+      throw ParseFailed('AvailableAmount 缺失：${redactSnippet(body)}');
+    }
+    final currency = _findString(body, 'currency') ?? 'CNY';
     return [
       QuotaWindow(
         id: '${accountId}_balance',
