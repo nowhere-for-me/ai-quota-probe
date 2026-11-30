@@ -109,6 +109,25 @@ class _ApiManagePageState extends State<ApiManagePage> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (a.platform == 'qwen' || a.platform == 'qwen-bailian')
+                            IconButton(
+                              tooltip: '网页读额度',
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => WebBalancePage(
+                                    baseUrl: 'https://platform.qianwenai.com',
+                                    title: '读额度 · ${a.label}',
+                                    paths: const [
+                                      '/api/v1/usage',
+                                      '/api/v2/usage',
+                                      '/tokenplan/personal/api/v2/usage',
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.receipt_long, size: 20),
+                            ),
                           if (a.authKind == AuthKind.relay && a.baseUrl != null)
                             IconButton(
                               tooltip: '网页读余额',

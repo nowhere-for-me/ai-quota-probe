@@ -8,10 +8,22 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 /// 有些站（new-api 系）的 `/api/user/self` 只认登录会话，不认 API Key。
 /// 这里在 App 内登录后，用同源 fetch 带上 Cookie 去读，把原始 JSON 显示出来。
 class WebBalancePage extends StatefulWidget {
-  const WebBalancePage({super.key, required this.baseUrl, required this.title});
+  const WebBalancePage({
+    super.key,
+    required this.baseUrl,
+    required this.title,
+    this.paths = const [
+      '/api/user/self',
+      '/v1/dashboard/billing/subscription',
+      '/v1/credits',
+    ],
+  });
 
   final String baseUrl;
   final String title;
+
+  /// 要尝试的接口路径，按顺序逐个请求并展示原始返回。
+  final List<String> paths;
 
   @override
   State<WebBalancePage> createState() => _WebBalancePageState();
@@ -22,12 +34,6 @@ class _WebBalancePageState extends State<WebBalancePage> {
   bool _loaded = false;
   bool _busy = false;
   final List<String> _results = [];
-
-  static const _paths = [
-    '/api/user/self',
-    '/v1/dashboard/billing/subscription',
-    '/v1/credits',
-  ];
 
   String _script(String path) => '''
 (async () => {
@@ -48,7 +54,7 @@ class _WebBalancePageState extends State<WebBalancePage> {
       _results.clear();
     });
     try {
-      for (final p in _paths) {
+      for (final p in widget.paths) {
         final raw = await _controller!.evaluateJavascript(source: _script(p));
         setState(() => _results.add(_pretty(raw.toString())));
       }

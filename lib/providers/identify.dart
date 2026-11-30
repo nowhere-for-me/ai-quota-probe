@@ -47,8 +47,7 @@ const probes = <ProviderProbe>[
     id: 'qwen',
     name: '千问 / DashScope',
     url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/models',
-    supported: false,
-    note: '千问的余额要给阿里云登录态，暂未接入',
+    supported: true,
   ),
 ];
 

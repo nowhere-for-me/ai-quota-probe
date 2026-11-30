@@ -4,6 +4,7 @@ import 'openrouter.dart';
 import 'quota_provider.dart';
 import 'relay.dart';
 import 'siliconflow.dart';
+import 'qwen.dart';
 import 'qwen_bailian.dart';
 import 'workbuddy.dart';
 
@@ -16,6 +17,7 @@ ProviderRegistry buildDefaultRegistry() => ProviderRegistry([
       RelayProvider(),
       WorkBuddyProvider(),
       BailianBalanceProvider(),
+      QwenProvider(),
     ]);
 
 /// 已知但尚未接入的平台，用于「添加账号」时灰显。
