@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../core/errors.dart';
 import '../core/models.dart';
+import '../checkin/json_path.dart';
 import 'http.dart';
 import 'quota_provider.dart';
 
@@ -64,7 +65,15 @@ class RelayProvider implements QuotaProvider {
       failures.add('/api/user/self: ${e.message}');
     }
 
-    // 2. OpenAI 兼容账单
+    // 2. OpenAI 兼容中转的简化约定：GET /usage → billing.balance
+    try {
+      final json = await getJson(ctx.dio, '$root/usage', headers: headers);
+      return parseUsage(json, ctx.account.id);
+    } on ProviderError catch (e) {
+      failures.add('/usage: ${e.message}');
+    }
+
+    // 3. OpenAI 兼容账单
     try {
       final sub = await getJson(
         ctx.dio,
@@ -81,7 +90,7 @@ class RelayProvider implements QuotaProvider {
       failures.add('/v1/dashboard/billing: ${e.message}');
     }
 
-    // 3. OpenRouter 风格
+    // 4. OpenRouter 风格
     try {
       final json = await getJson(ctx.dio, '$root/v1/credits', headers: headers);
       return parseCredits(json, ctx.account.id);
@@ -165,6 +174,42 @@ class RelayProvider implements QuotaProvider {
         status: WindowStatus.ok,
       ),
     ];
+  }
+
+  /// OpenAI 兼容中转的 `/usage`：余额在 `billing.balance`。
+  ///
+  /// 字段名各家略不同，按可能性从高到低找（F-API 用 billing.balance）。
+  static List<QuotaWindow> parseUsage(
+    Map<String, dynamic> json,
+    String accountId,
+  ) {
+    const candidates = [
+      'billing.balance',
+      'balance',
+      'billing.remaining',
+      'remaining',
+      'data.balance',
+      'data.remaining',
+    ];
+    for (final path in candidates) {
+      final v = parseNumber(readJsonPath(json, path));
+      if (v != null) {
+        return [
+          QuotaWindow(
+            id: '${accountId}_usage',
+            accountId: accountId,
+            metric: 'balance',
+            kind: WindowKind.money,
+            unit: 'USD',
+            window: 'balance',
+            remaining: v,
+            source: QuotaSource.relay,
+            status: WindowStatus.ok,
+          ),
+        ];
+      }
+    }
+    throw ParseFailed('余额字段没找到：${redactSnippet(json)}');
   }
 
   static List<QuotaWindow> parseCredits(

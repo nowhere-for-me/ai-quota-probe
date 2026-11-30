@@ -58,6 +58,29 @@ void main() {
         throwsA(isA<ParseFailed>()));
   });
 
+  group('/usage（OpenAI 兼容中转）', () {
+    test('billing.balance 优先', () {
+      final ws = RelayProvider.parseUsage(
+        {'billing': {'balance': 12.5}, 'balance': 99},
+        'r1',
+      );
+      expect(ws.single.remaining, 12.5);
+      expect(ws.single.unit, 'USD');
+    });
+
+    test('退回 balance 字段', () {
+      final ws = RelayProvider.parseUsage({'balance': 7}, 'r1');
+      expect(ws.single.remaining, 7);
+    });
+
+    test('都没有就抛错并带片段', () {
+      expect(
+        () => RelayProvider.parseUsage({'ok': true}, 'r1'),
+        throwsA(isA<ParseFailed>()),
+      );
+    });
+  });
+
   group('base URL 规范化', () {
     test('去掉尾部斜杠', () {
       expect(RelayProvider.normalizeBase('https://x.com/'), 'https://x.com');
