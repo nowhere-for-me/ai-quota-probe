@@ -2,6 +2,11 @@ name: build-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the verified APK on GitHub Releases (main only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,3 +120,35 @@ jobs:
           name: ai-quota-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+  release:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-quota-apk
+          path: verified-apk
+      - name: Publish only after verifying the uploaded draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(awk '/^version:/{split($2,a,"+");print a[1]}' pubspec.yaml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"; file="juhe-$version.apk"
+          cp verified-apk/app-release.apk "$file"
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          size=$(stat -c %s "$file")
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "聚核 $tag" --notes "修复余额重复计入、刷新状态和中转站查询；Key 格式识别不再联网。APK SHA-256: $digest"
+          gh release upload "$tag" "$file"
+          gh release view "$tag" --json assets | jq -e --arg name "$file" --argjson size "$size" '.assets | any(.name == $name and .size == $size and .state == "uploaded")'
+          gh release download "$tag" --pattern "$file" --dir roundtrip
+          echo "$digest  roundtrip/$file" | sha256sum --check
+          gh release edit "$tag" --draft=false --latest

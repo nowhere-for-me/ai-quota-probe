@@ -55,7 +55,7 @@ void main() {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final m = RegExp(r'^version:\s*(\S+)', multiLine: true).firstMatch(pubspec);
     expect(m, isNotNull);
-    expect(appVersion, m!.group(1),
+    expect(appVersion, m!.group(1)!.split('+').first,
         reason: '改版本时两处都要改，否则更新提示会错');
   });
 

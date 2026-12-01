@@ -72,7 +72,8 @@ void main() {
     expect(find.text('汇率'), findsOneWidget);
   });
 
-  testWidgets('有数据时显示合计余额与低额度计数', (tester) async {
+  testWidgets('缓存余额与最后成功更新时间一起显示', (tester) async {
+    await state.repo.setSetting('last_refresh_at', '${DateTime.now().millisecondsSinceEpoch}');
     await seed();
     await tester.pumpWidget(AiQuotaApp(state: state));
     await tester.pumpAndSettle();
