@@ -109,9 +109,16 @@ jobs:
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           set -euo pipefail
-          signer=$(printf '%s\n' "${ANDROID_HOME:?}"/build-tools/*/apksigner | sort -V | tail -1)
+          signer="${ANDROID_HOME:?}/build-tools/35.0.0/apksigner"
+          if [[ ! -x "$signer" ]]; then sdkmanager 'build-tools;35.0.0'; fi
           test -x "$signer"
+          # Android templates can select a different debug signing config. Sign
+          # the final aligned APK explicitly rather than trusting that default.
+          cp "$APK" "$RUNNER_TEMP/juhe-aligned.apk"
+          "$signer" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$APK" "$RUNNER_TEMP/juhe-aligned.apk"
           certs=$("$signer" verify --print-certs "$APK")
+          printf '%s\n' "$certs" | sed -n '/certificate SHA-256 digest:/p'
           actual=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' <<< "$certs")
           test "${actual,,}" = "$SIGNER_SHA256"
 
