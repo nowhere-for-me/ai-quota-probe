@@ -92,6 +92,15 @@ void main() {
       expect(state.totalCny, closeTo(65.6, 1e-9));
     });
 
+    test('汇总不重复加入 Kimi 余额明细，也不把未知币种当人民币', () {
+      final balance = state.windowsByAccount['d1']!.first;
+      state.windowsByAccount = {...state.windowsByAccount, 'd1': [balance,
+        const QuotaWindow(id: 'detail', accountId: 'd1', metric: 'balance_split', kind: WindowKind.money, unit: 'CNY', window: 'balance', remaining: 50),
+        const QuotaWindow(id: 'foreign', accountId: 'd1', metric: 'balance', kind: WindowKind.money, unit: 'EUR', window: 'balance', remaining: 10),
+      ]};
+      expect(state.balanceCny, 50);
+    });
+
     test('改单价后估算跟着变，余额不变', () async {
       await state.setCreditRate('workbuddy', 0.03);
       expect(state.estimatedCny, closeTo(30, 1e-9));

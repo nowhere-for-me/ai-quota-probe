@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../backup/backup_store.dart';
+import '../core/credential_endpoint.dart';
 import '../core/errors.dart';
 import '../core/valuation.dart';
 import '../core/models.dart';
@@ -177,8 +178,8 @@ class AppState extends ChangeNotifier {
     if (provider?.authKind == AuthKind.relay) {
       final b = baseUrl?.trim() ?? '';
       if (b.isEmpty) throw const FormatException('中转站需要填 base URL');
-      if (!b.startsWith('http://') && !b.startsWith('https://')) {
-        throw const FormatException('base URL 要以 http(s):// 开头');
+      if (credentialEndpoint(b) == null) {
+        throw const FormatException('请填 HTTPS 站点地址，不含用户名、密码、查询参数或片段');
       }
     }
     final id = '${platform}_${DateTime.now().millisecondsSinceEpoch}';
@@ -198,11 +199,32 @@ class AppState extends ChangeNotifier {
     return id;
   }
 
+  final _removing = <String>{};
+  final _refreshing = <String, Future<void>>{};
+  Future<void>? _batch;
+
   Future<void> removeAccount(String id) async {
-    final acc = _find(id);
-    await repo.deleteAccount(id);
-    if (acc != null) await secrets.delete(acc.secretRef);
-    await load();
+    if (!_removing.add(id)) return;
+    try {
+      // Let an in-flight write finish first: a late response must not recreate
+      // an account after its secret and snapshots have been removed.
+      await _refreshing[id];
+      final acc = _find(id);
+      await repo.deleteAccount(id);
+      if (acc != null) await secrets.delete(acc.secretRef);
+      _clearRefreshError(id);
+      checkinResults.remove(id);
+      await load();
+    } finally {
+      _removing.remove(id);
+    }
+  }
+
+  void _clearRefreshError(String id) {
+    lastErrorByAccount.remove(id);
+    lastError = lastErrorByAccount.values.isEmpty
+        ? null
+        : lastErrorByAccount.values.reduce((a, b) => a.$2.isAfter(b.$2) ? a : b).$1;
   }
 
   // ---------- 刷新 ----------
@@ -219,22 +241,33 @@ class AppState extends ChangeNotifier {
   /// 节流带来的「显示旧数却不说」比省流量更糟。
   bool get needsRefresh => accounts.isNotEmpty;
 
-  Future<void> refreshAll() async {
+  Future<void> refreshAll() => _batch ??= _runBatch().whenComplete(() {
+    _batch = null;
+  });
+
+  Future<void> _runBatch() async {
     loading = true;
-    lastError = null;
     notifyListeners();
-    for (final a in List<Account>.from(accounts)) {
-      await refreshAccount(a.id, notify: false);
+    try {
+      for (final a in List<Account>.from(accounts)) {
+        if (a.enabled) await refreshAccount(a.id, notify: false);
+      }
+    } finally {
+      loading = false;
+      notifyListeners();
     }
-    loading = false;
-    lastRefresh = DateTime.now();
-    lastRefreshAt = lastRefresh!.millisecondsSinceEpoch;
-    await repo.setSetting('last_refresh_at', '$lastRefreshAt');
-    notifyListeners();
   }
 
-  /// 单个账号刷新。失败时**保留旧窗口**，只改状态。
+  /// 同一账号的手动刷新与冷启动刷新共享请求。失败不覆盖旧窗口。
   Future<void> refreshAccount(String id, {bool notify = true}) async {
+    if (_removing.contains(id)) return;
+    await (_refreshing[id] ??= _refreshOne(id).whenComplete(() {
+      _refreshing.remove(id);
+    }));
+    if (notify) notifyListeners();
+  }
+
+  Future<void> _refreshOne(String id) async {
     final acc = _find(id);
     if (acc == null) return;
     final provider = registry.byId(acc.platform);
@@ -245,19 +278,22 @@ class AppState extends ChangeNotifier {
       final secret = await secrets.read(acc.secretRef);
       final ctx = AccountCtx(account: acc, dio: _dio, secret: secret);
       final ws = await _fetchWithRetry(provider, ctx, acc);
-      sw.stop();
-      _log(acc, ok: true, elapsedMs: sw.elapsedMilliseconds);
+      if (_removing.contains(id)) return;
       await repo.replaceWindows(acc.id, ws);
       for (final w in ws) {
         if (w.remaining != null) {
           await repo.appendSnapshot(w.id, w.remaining!);
         }
       }
-      await repo.saveAccount(acc.copyWith(
-        status: 'ok',
-        lastOkAt: DateTime.now().millisecondsSinceEpoch,
-      ));
+      final now = DateTime.now();
+      final at = now.millisecondsSinceEpoch;
+      await repo.saveAccount(acc.copyWith(status: 'ok', lastOkAt: at));
+      await repo.setSetting('last_refresh_at', '$at');
+      lastRefresh = now;
+      lastRefreshAt = at;
       windowsByAccount = {...windowsByAccount, acc.id: ws};
+      _clearRefreshError(id);
+      _log(acc, ok: true, elapsedMs: sw.elapsedMilliseconds);
     } on ProviderError catch (e) {
       sw.stop();
       lastError = e.userHint;
@@ -268,16 +304,16 @@ class AppState extends ChangeNotifier {
           elapsedMs: sw.elapsedMilliseconds);
       // 只改状态，不动已有窗口 —— 这是「失败不写 0」的落点。
       await repo.saveAccount(acc.copyWith(status: _statusFor(e)));
-    } on Object catch (e) {
+    } on Object {
       sw.stop();
-      final msg = '未知错误：$e';
+      const msg = '刷新失败，请稍后重试；已有数据已保留';
+      await repo.saveAccount(acc.copyWith(status: 'unknown'));
       lastError = msg;
       lastErrorByAccount[acc.id] = (msg, DateTime.now());
       _log(acc, ok: false, message: msg, elapsedMs: sw.elapsedMilliseconds);
     }
 
     accounts = await repo.accounts();
-    if (notify) notifyListeners();
   }
 
   /// 取某账号的凭据掩码（不解密展示明文）。
@@ -403,7 +439,7 @@ class AppState extends ChangeNotifier {
         _log(acc,
             ok: false,
             message: '${e.userHint}（第 ${i + 1} 次，准备重试）');
-        await Future<void>.delayed(Duration(milliseconds: 300 * (i + 1) * 3));
+        await Future<void>.delayed(Duration(milliseconds: i == 0 ? 300 : 900));
       }
     }
     throw lastError;
@@ -423,7 +459,8 @@ class AppState extends ChangeNotifier {
 
   /// 余额折成人民币。未配置汇率的币种单独算不了，这里只处理 CNY/USD。
   double get moneyCny => allWindows
-      .where((w) => w.kind == WindowKind.money && w.remaining != null)
+      .where((w) => w.kind == WindowKind.money && w.metric != 'balance_split' &&
+          w.remaining != null && (w.unit == 'CNY' || w.unit == 'USD'))
       .fold<double>(0, (sum, w) {
     final v = w.remaining!;
     return sum + (w.unit == 'USD' ? v * _usdRate : v);

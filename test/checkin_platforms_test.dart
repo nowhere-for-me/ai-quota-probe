@@ -100,6 +100,22 @@ void main() {
       expect(r.status, CheckinStatus.already);
     });
 
+    test('探测失败或状态未知，只请求一次，绝不领取', () async {
+      for (final body in [{'code': 1}, {'code': 0, 'data': {}}, {'code': 0, 'data': {'checked_in': 'unknown'}}]) {
+        final a = FakeAdapter((_) async => json(body));
+        final r = await platform.run(dio(a), acc('workbuddy'), token);
+        expect(r.status, CheckinStatus.failed);
+        expect(a.seen, hasLength(1));
+      }
+    });
+
+    test('未授权的凭据域名不能接收 token', () async {
+      final a = FakeAdapter((_) async => json({}));
+      final r = await platform.run(dio(a), acc('workbuddy'), '{"token":"mock","domain":"other.invalid"}');
+      expect(r.status, CheckinStatus.expired);
+      expect(a.seen, isEmpty);
+    });
+
     test('401 归 expired', () async {
       final a = FakeAdapter((_) async => json({'code': 401}, status: 401));
       final r = await platform.run(dio(a), acc('workbuddy'), token);

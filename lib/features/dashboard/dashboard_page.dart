@@ -254,11 +254,17 @@ class _AccountCard extends StatelessWidget {
                       ?.copyWith(color: t.colorScheme.error),
                 ),
               ),
+            if (primary != null && account.status != 'ok' && account.lastOkAt != null)
+              Text('上次成功：${_ago(DateTime.fromMillisecondsSinceEpoch(account.lastOkAt!))}',
+                  style: t.textTheme.labelSmall),
             if (primary == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text('暂无数据', style: t.textTheme.bodySmall),
               )
+            else if (primary.metric == 'models')
+              Text('可见模型：${primary.limitValue?.toInt() ?? '—'} 个 · 余额未提供',
+                  style: t.textTheme.bodyMedium)
             else ...[
               const SizedBox(height: 2),
               Hero(

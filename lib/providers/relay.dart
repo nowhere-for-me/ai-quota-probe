@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../core/credential_endpoint.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
 import '../checkin/json_path.dart';
@@ -9,10 +10,8 @@ import 'quota_provider.dart';
 /// 通用中转站。
 ///
 /// 只读余额，**不做转发**——它不是网关，只是一个数据源。
-/// 依次尝试三种站点风格：
-///   1. new-api / one-api：GET {base}/api/user/self → data.quota ÷ QuotaPerUnit
-///   2. OpenAI 兼容：GET {base}/v1/dashboard/billing/subscription + /usage
-///   3. OpenRouter 风格：GET {base}/v1/credits
+/// 依次尝试 new-api / one-api、F-API 风格的 {baseURL}/usage、
+/// OpenAI 兼容账单和 OpenRouter 风格的 credits 接口。
 class RelayProvider implements QuotaProvider {
   @override
   String get id => 'relay';
@@ -30,10 +29,23 @@ class RelayProvider implements QuotaProvider {
   ///
   /// 不然 `https://x.com/v1` + `/v1/dashboard/...` 会拼成 `/v1/v1/...`，全线 404。
   static String normalizeBase(String raw) {
-    var s = raw.trim();
-    s = s.replaceAll(RegExp(r'/+$'), '');
-    s = s.replaceAll(RegExp(r'/(v1|api)$', caseSensitive: false), '');
-    return s;
+    return _siteRoot(_configuredBase(raw));
+  }
+
+  static String _siteRoot(Uri base) {
+    final path = base.path.replaceFirst(
+      RegExp(r'/(v1|api)$', caseSensitive: false),
+      '',
+    );
+    return base.replace(path: path).toString();
+  }
+
+  static Uri _configuredBase(String raw) {
+    final uri = credentialEndpoint(raw);
+    if (uri == null) {
+      throw const ParseFailed('中转站 baseUrl 无效');
+    }
+    return uri.replace(path: uri.path.replaceFirst(RegExp(r'/+$'), ''));
   }
 
   @override
@@ -42,8 +54,38 @@ class RelayProvider implements QuotaProvider {
     if (base == null || base.trim().isEmpty) {
       throw const ParseFailed('中转站缺少 baseUrl');
     }
-    final root = normalizeBase(base);
-    final headers = {'Authorization': 'Bearer ${ctx.secret}'};
+    final configured = _configuredBase(base);
+    final root = _siteRoot(configured);
+    final headers = <String, String>{
+      if (ctx.secret?.isNotEmpty == true) 'Authorization': 'Bearer ${ctx.secret}',
+    };
+    // 已知 F-API 只查询它声明的接口；鉴权/限流/超时不要被回退掩盖。
+    if (configured.host == 'api.f-api.site') {
+      try {
+        final json = await getJson(ctx.dio, '$configured/usage', headers: headers);
+        return parseUsage(json, ctx.account.id);
+      } on ParseFailed {
+        throw const ParseFailed('F-API /usage 未返回有效余额');
+      }
+    }
+
+    final failures = <String>[];
+    Future<List<QuotaWindow>?> tryUsage(String url) async {
+      try {
+        final json = await getJson(ctx.dio, url, headers: headers);
+        return parseUsage(json, ctx.account.id);
+      } on ProviderError catch (e) {
+        failures.add('/usage: ${e.runtimeType}');
+        return null;
+      }
+    }
+
+    // 未知站点的 /api、/v1 可能是真正的挂载路径，不要先剥掉。
+    if (configured.toString() != root) {
+      final windows = await tryUsage('$configured/usage');
+      if (windows != null) return windows;
+    }
+
     var unit = ctx.account.quotaPerUnit ?? defaultQuotaPerUnit;
 
     // 先探一下站点信息：能读到 quota_per_unit 就用它校准换算系数
@@ -55,23 +97,17 @@ class RelayProvider implements QuotaProvider {
       }
     }
 
-    final failures = <String>[];
-
     // 1. new-api / one-api
     try {
       final json = await getJson(ctx.dio, '$root/api/user/self', headers: headers);
       return parseNewApi(json, ctx.account.id, quotaPerUnit: unit);
     } on ProviderError catch (e) {
-      failures.add('/api/user/self: ${e.message}');
+      failures.add('/api/user/self: ${e.runtimeType}');
     }
 
-    // 2. OpenAI 兼容中转的简化约定：GET /usage → billing.balance
-    try {
-      final json = await getJson(ctx.dio, '$root/usage', headers: headers);
-      return parseUsage(json, ctx.account.id);
-    } on ProviderError catch (e) {
-      failures.add('/usage: ${e.message}');
-    }
+    // 保留旧部署的站点根 /usage 回退；同一地址不重复查。
+    final windows = await tryUsage('$root/usage');
+    if (windows != null) return windows;
 
     // 3. OpenAI 兼容账单
     try {
@@ -87,7 +123,7 @@ class RelayProvider implements QuotaProvider {
       );
       return parseOpenAiBilling(sub, usage, ctx.account.id);
     } on ProviderError catch (e) {
-      failures.add('/v1/dashboard/billing: ${e.message}');
+      failures.add('/v1/dashboard/billing: ${e.runtimeType}');
     }
 
     // 4. OpenRouter 风格
@@ -95,12 +131,12 @@ class RelayProvider implements QuotaProvider {
       final json = await getJson(ctx.dio, '$root/v1/credits', headers: headers);
       return parseCredits(json, ctx.account.id);
     } on ProviderError catch (e) {
-      failures.add('/v1/credits: ${e.message}');
+      failures.add('/v1/credits: ${e.runtimeType}');
     }
 
-    // 全都失败：把每个候选的结果带出来，用户能直接看出是 401 还是 404
+    // 只保留尝试的接口名和错误类型，不回显自定义 URL 或响应内容。
     throw ParseFailed(
-      '三种余额接口都没匹配上（$root）\n${failures.join('\n')}',
+      '余额接口都没匹配上\n${failures.join('\n')}',
     );
   }
 
@@ -157,7 +193,8 @@ class RelayProvider implements QuotaProvider {
     final hardLimit = parseNumber(sub['hard_limit_usd']);
     if (hardLimit == null) throw const ParseFailed('hard_limit_usd 缺失');
     // usage.total_usage 单位是「美分」
-    final usedCents = parseNumber(usage['total_usage']) ?? 0;
+    final usedCents = parseNumber(usage['total_usage']);
+    if (usedCents == null) throw const ParseFailed('total_usage 缺失');
     final used = usedCents / 100;
     return [
       QuotaWindow(
@@ -209,7 +246,7 @@ class RelayProvider implements QuotaProvider {
         ];
       }
     }
-    throw ParseFailed('余额字段没找到：${redactSnippet(json)}');
+    throw const ParseFailed('余额字段缺失或不是数字');
   }
 
   static List<QuotaWindow> parseCredits(
@@ -220,7 +257,8 @@ class RelayProvider implements QuotaProvider {
     if (data is! Map) throw const ParseFailed('data 缺失');
     final total = parseNumber(data['total_credits']);
     if (total == null) throw const ParseFailed('total_credits 缺失');
-    final used = parseNumber(data['total_usage']) ?? 0;
+    final used = parseNumber(data['total_usage']);
+    if (used == null) throw const ParseFailed('total_usage 缺失');
     return [
       QuotaWindow(
         id: '${accountId}_credits',

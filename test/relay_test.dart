@@ -58,6 +58,26 @@ void main() {
         throwsA(isA<ParseFailed>()));
   });
 
+  test('缺少已用量不能当作 0 而高估余额', () {
+    for (final invalidUsage in [null, 'invalid']) {
+      expect(
+        () => RelayProvider.parseOpenAiBilling(
+          {'hard_limit_usd': 100}, {'total_usage': invalidUsage}, 'r2',
+        ),
+        throwsA(isA<ParseFailed>()),
+      );
+      expect(
+        () => RelayProvider.parseCredits({
+          'data': {'total_credits': 100, 'total_usage': invalidUsage},
+        }, 'r3'),
+        throwsA(isA<ParseFailed>()),
+      );
+    }
+    expect(RelayProvider.parseOpenAiBilling(
+      {'hard_limit_usd': 10}, {'total_usage': 0}, 'r2',
+    ).single.remaining, 10);
+  });
+
   group('/usage（OpenAI 兼容中转）', () {
     test('billing.balance 优先', () {
       final ws = RelayProvider.parseUsage(
@@ -73,7 +93,7 @@ void main() {
       expect(ws.single.remaining, 7);
     });
 
-    test('都没有就抛错并带片段', () {
+    test('都没有就抛错', () {
       expect(
         () => RelayProvider.parseUsage({'ok': true}, 'r1'),
         throwsA(isA<ParseFailed>()),

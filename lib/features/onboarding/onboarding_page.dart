@@ -69,8 +69,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
         secret: key,
       );
       await _finish();
-    } catch (e) {
-      setState(() => _error = '$e');
+    } catch (_) {
+      if (mounted) setState(() => _error = '保存失败，请检查所选平台和凭据。');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,7 +172,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   static const _features = <(IconData, String)>[
     (Icons.bolt_outlined, '5 个平台，一屏看完'),
     (Icons.touch_app_outlined, '签到手动点，不偷偷跑'),
-    (Icons.lock_outline, 'Key 只在这台手机的 Keystore 里'),
+    (Icons.lock_outline, '凭据在本机加密保存'),
   ];
 
   Widget _logo(ColorScheme cs) => TweenAnimationBuilder<double>(
@@ -226,8 +226,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             const _Bullet('所有 Key 只存这台手机的 Keystore'),
-            const _Bullet('没有自建服务器，不上传、不遥测'),
-            const _Bullet('请求从手机直连各平台'),
+            const _Bullet('没有自建服务器，不采集遥测'),
+            const _Bullet('查询时从手机直连所选平台，并使用该平台的凭据认证'),
             const _Bullet('卸载即丢，可手动导出加密备份'),
             const SizedBox(height: 24),
             CheckboxListTile(
@@ -235,7 +235,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               onChanged: (v) => setState(() => _privacyOk = v ?? false),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('我知道数据只在这台手机上'),
+              title: const Text('我了解凭据的保存和使用方式'),
             ),
           ],
         ),
@@ -270,6 +270,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       _selected.add(p.id);
                     } else {
                       _selected.remove(p.id);
+                      if (_platform == p.id) {
+                        _platform = null;
+                        _keyCtrl.clear();
+                      }
                     }
                   }),
                 ),
@@ -292,7 +296,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           Text('添加第一个账号',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Key 不会离开这台手机。',
+          Text('Key 在本机加密保存；查询时发送给你选择的平台。',
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 20),
           DropdownButtonFormField<String>(
@@ -303,7 +307,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
               for (final p in options)
                 DropdownMenuItem(value: p.id, child: Text(p.displayName)),
             ],
-            onChanged: (v) => setState(() => _platform = v),
+            onChanged: _busy ? null : (v) => setState(() {
+              if (_platform != v) _keyCtrl.clear();
+              _platform = v;
+              _error = null;
+            }),
           ),
           const SizedBox(height: 12),
           TextField(

@@ -98,6 +98,36 @@ void main() {
     expect(p.calls, 1);
   });
 
+  test('全部失败保留金额与原成功时间；恢复时清除红色错误', () async {
+    final p = ScriptedProvider([null, const AuthExpired(), null]);
+    final s = await stateWith(p);
+    await s.refreshAll();
+    final at = s.lastRefreshAt;
+    await s.refreshAll();
+    expect(s.lastRefreshAt, at);
+    expect(s.balanceCny, 1.72);
+    expect(s.lastErrorByAccount, contains('a1'));
+    await s.refreshAccount('a1');
+    expect(s.lastError, isNull);
+    expect(s.lastErrorByAccount, isEmpty);
+  });
+
+  test('同时下拉与刷新详情只发一次请求', () async {
+    final provider = ScriptedProvider([null]);
+    final s = await stateWith(provider);
+    await Future.wait([s.refreshAll(), s.refreshAll(), s.refreshAccount('a1')]);
+    expect(provider.calls, 1);
+    expect(s.loading, isFalse);
+  });
+
+  test('删除正在刷新的账户不会被迟到响应恢复', () async {
+    final s = await stateWith(ScriptedProvider([null]));
+    await Future.wait([s.refreshAccount('a1'), s.removeAccount('a1')]);
+    expect(await repo.accounts(), isEmpty);
+    expect(s.windowsByAccount, isEmpty);
+    expect(s.lastErrorByAccount, isEmpty);
+  });
+
   test('打开即刷新：刚刷过也要再刷', () async {
     final p = ScriptedProvider([null, null]);
     final s = await stateWith(p);

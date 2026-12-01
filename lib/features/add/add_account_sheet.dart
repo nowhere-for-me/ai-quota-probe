@@ -10,7 +10,6 @@ import '../login/web_login_page.dart';
 import '../login/workbuddy_login_page.dart';
 import '../../checkin/workbuddy_oauth.dart';
 import '../../providers/identify.dart';
-import 'package:dio/dio.dart';
 import '../dashboard/dashboard_page.dart' show platformOptions;
 
 Future<void> showAddAccountSheet(BuildContext context, AppState state) {
@@ -22,7 +21,7 @@ Future<void> showAddAccountSheet(BuildContext context, AppState state) {
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
-      child: AddAccountSheet(state: state),
+      child: SingleChildScrollView(child: AddAccountSheet(state: state)),
     ),
   );
 }
@@ -52,23 +51,21 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
     return CheckinPlatforms().byId(id);
   }
 
-  Future<void> _identify() async {
+  void _identify() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(describeIdentify(identifyKey(_secret.text)))),
+    );
+  }
+
+  void _selectPlatform(String? next) {
+    if (next == _platform) return;
     setState(() {
-      _busy = true;
+      // A key already associated with a destination must not follow a switch.
+      if (_platform != null) _secret.clear();
+      _baseUrl.clear();
+      _platform = next;
       _error = null;
     });
-    try {
-      final r = await identifyKey(Dio(), _secret.text);
-      if (!mounted) return;
-      if (r != null && r.probe.supported) {
-        setState(() => _platform = r.probe.id);
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(describeIdentify(r))),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _workbuddyLogin() async {
@@ -148,8 +145,10 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
             : null,
       );
       if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      setState(() => _error = '$e');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = '保存失败，请检查平台、凭据和站点地址。');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -158,10 +157,12 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final registered = platformOptions();
     final options = [
-      ...platformOptions(),
+      ...registered,
       for (final c in CheckinPlatforms().all)
-        (id: c.provider, name: '${c.displayName}（签到）', ready: true),
+        if (!registered.any((p) => p.id == c.provider))
+          (id: c.provider, name: '${c.displayName}（签到）', ready: true),
     ];
     return SafeArea(
       child: Padding(
@@ -187,7 +188,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                     child: Text(o.ready ? o.name : '${o.name}（未接入）'),
                   ),
               ],
-              onChanged: (v) => setState(() => _platform = v),
+              onChanged: _busy ? null : _selectPlatform,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -199,15 +200,6 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_secret.text.trim().isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : _identify,
-                  icon: const Icon(Icons.search, size: 16),
-                  label: const Text('识别这是哪个平台'),
-                ),
-              ),
             if (_platform == 'workbuddy') ...[
               const SizedBox(height: 8),
               Container(
@@ -217,21 +209,12 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '点上面的「扫码登录」，在打开的页面里登录即可，Key 会自动填入。'
+                  '点「扫码登录」，在打开的页面里登录即可，凭据会自动填入。'
                   '登录后可同时看到积分与签到。',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ),
             ],
-            if (_secret.text.trim().isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : _identify,
-                  icon: const Icon(Icons.search, size: 16),
-                  label: const Text('识别这是哪个平台'),
-                ),
-              ),
             if (_platform == 'workbuddy') ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -254,11 +237,23 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               enableSuggestions: false,
               decoration: const InputDecoration(
                 labelText: 'API Key / Token',
-                helperText: 'WorkBuddy/Trae 填客户端里的 JWT；只存本机 Keystore',
+                helperText: '凭据在本机加密保存，查询时用于向所选平台认证。',
+                helperMaxLines: 2,
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
             ),
+            if (_platform == null)
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _secret,
+                builder: (_, value, __) => value.text.trim().isEmpty
+                    ? const SizedBox.shrink()
+                    : TextButton.icon(
+                        onPressed: _busy ? null : _identify,
+                        icon: const Icon(Icons.search, size: 16),
+                        label: const Text('本机识别 Key 格式（不联网）'),
+                      ),
+              ),
             if (_isRelay) ...[
               const SizedBox(height: 12),
               TextField(
@@ -268,7 +263,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Base URL',
                   hintText: 'https://api.example.com',
-                  helperText: '中转站根地址，不带结尾斜杠',
+                  helperText: '填可信 HTTPS 站点，不含凭据或查询参数。',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

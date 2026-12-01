@@ -106,7 +106,7 @@ class WorkBuddyOAuth {
       refreshToken: pick(['refresh_token', 'refreshToken']),
       uid: pick(['uid', 'uin', 'oneidAccountId']),
       enterpriseId: pick(['enterpriseId']),
-      domain: pick(['domain']) ?? (global ? globalHost : cnHost),
+      domain: WorkBuddyCredential.trustedDomain(pick(['domain']) ?? (global ? globalHost : cnHost)),
       nickname: pick(['nickname', 'nickName', 'name']),
     );
   }
@@ -128,6 +128,15 @@ class WorkBuddyCredential {
   final String? enterpriseId;
   final String domain;
   final String? nickname;
+
+  /// OAuth 响应、备份和 JWT 声明都不能任意指定 Bearer token 的接收方。
+  static String trustedDomain(Object? value) {
+    final host = (value ?? WorkBuddyOAuth.cnHost).toString().trim().toLowerCase();
+    for (final known in const [WorkBuddyOAuth.cnHost, WorkBuddyOAuth.globalHost, 'www.codebuddy.ai']) {
+      if (host == known || host == 'https://$known' || host == 'https://$known/') return known;
+    }
+    throw const AuthExpired('不支持的 WorkBuddy 网关，请重新扫码授权');
+  }
 
   /// 存进 Keystore 的形态：JSON（token 可能不是 JWT，不能只存裸串）。
   String encode() => jsonEncode({
@@ -162,12 +171,15 @@ class WorkBuddyCredential {
               refreshToken: m['refreshToken']?.toString(),
               uid: m['uid']?.toString(),
               enterpriseId: m['enterpriseId']?.toString(),
-              domain: (m['domain'] ?? WorkBuddyOAuth.cnGateway).toString(),
+              domain: trustedDomain(m['domain']),
               nickname: m['nickname']?.toString(),
             );
           }
         }
-      } catch (_) {}
+      } on FormatException {
+        throw const AuthExpired('凭据格式异常，请重新扫码授权');
+      }
+      throw const AuthExpired('凭据里没有 token');
     }
     // 裸 JWT：从 payload 里取 sub / iss
     final parts = s.split('.');
@@ -182,14 +194,12 @@ class WorkBuddyCredential {
           return WorkBuddyCredential(
             accessToken: s,
             uid: payload['sub']?.toString(),
-            domain: host.isNotEmpty
-                ? host
-                : (s.contains('.ai')
-                    ? WorkBuddyOAuth.globalHost
-                    : WorkBuddyOAuth.cnHost),
+            domain: trustedDomain(host.isEmpty ? null : host),
           );
         }
-      } catch (_) {}
+      } on FormatException {
+        throw const AuthExpired('凭据格式异常，请重新扫码授权');
+      }
     }
     return WorkBuddyCredential(accessToken: s, domain: WorkBuddyOAuth.cnHost);
   }

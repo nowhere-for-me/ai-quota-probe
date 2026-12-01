@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/credential_endpoint.dart';
 import '../../core/models.dart';
 import '../../state/app_state.dart';
 import '../add/add_account_sheet.dart';
@@ -102,7 +103,7 @@ class _ApiManagePageState extends State<ApiManagePage> {
                             ),
                           ),
                           if (a.baseUrl != null)
-                            Text('base：${a.baseUrl}',
+                            Text('站点：${credentialEndpoint(a.baseUrl!)?.origin ?? '地址无效，请重新添加'}',
                                 style: t.textTheme.labelSmall),
                         ],
                       ),

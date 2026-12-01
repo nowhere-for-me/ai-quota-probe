@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ai_quota/checkin/workbuddy_oauth.dart';
+import 'package:ai_quota/core/errors.dart';
 import 'package:ai_quota/providers/workbuddy.dart';
 
 void main() {
@@ -74,10 +75,26 @@ void main() {
       expect(ws.single.used, 300);
     });
 
-    test('没有 Accounts 抛 ParseFailed', () {
+    test('无关列表不是空账户，不会把故障写成 0', () {
       expect(
-        () => WorkBuddyProvider.parseUserResource({'code': 0, 'data': {}}, 'a1'),
-        throwsA(isA<Exception>()),
+        () => WorkBuddyProvider.parseUserResource({'code': 0, 'warnings': []}, 'a1'),
+        throwsA(isA<ParseFailed>()),
+      );
+      final body = {
+        'warnings': [],
+        ...envelope([{'CapacityRemain': '9'}]),
+      };
+      expect(WorkBuddyProvider.parseUserResource(body, 'a1').single.remaining, 9);
+    });
+
+    test('有包但无法识别剩余额度时不报零', () {
+      expect(
+        () => WorkBuddyProvider.parseUserResource(envelope([{'CapacitySize': 100}]), 'a1'),
+        throwsA(isA<ParseFailed>()),
+      );
+      expect(
+        () => WorkBuddyProvider.parseUserResource({'Accounts': ['bad']}, 'a1'),
+        throwsA(isA<ParseFailed>()),
       );
     });
 

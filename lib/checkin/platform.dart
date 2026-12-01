@@ -97,6 +97,7 @@ Future<Map<String, dynamic>> postJson(
       data: body ?? const {},
       options: Options(
         headers: headers,
+        followRedirects: false,
         responseType: ResponseType.json,
         validateStatus: (_) => true,
         receiveTimeout: const Duration(seconds: 15),

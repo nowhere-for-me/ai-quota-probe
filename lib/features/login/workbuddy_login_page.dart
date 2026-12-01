@@ -50,11 +50,11 @@ class _WorkBuddyLoginPageState extends State<WorkBuddyLoginPage> {
         _stage = '请在下方登录（扫码或手机号）';
       });
       _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _stage = '获取登录地址失败';
-        _error = '$e';
+        _error = '请检查网络后重新打开。';
       });
     }
   }
@@ -78,9 +78,9 @@ class _WorkBuddyLoginPageState extends State<WorkBuddyLoginPage> {
       _timer?.cancel();
       if (!mounted) return;
       Navigator.of(context).pop(cred);
-    } catch (e) {
-      // 单次失败不终止轮询，可能是网络抖动
-      if (mounted) setState(() => _error = '$e');
+    } catch (_) {
+      // Transport exceptions can include the login URL or state value.
+      if (mounted) setState(() => _error = '暂未取得登录状态，稍后自动重试。');
     }
   }
 
@@ -121,7 +121,7 @@ class _WorkBuddyLoginPageState extends State<WorkBuddyLoginPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Text(
-            '登录成功后会自动返回，不需要手动点。凭据只存在本机。',
+            '登录成功后自动返回。凭据在本机加密保存，用于向 WorkBuddy 认证。',
             style: t.textTheme.labelSmall,
             textAlign: TextAlign.center,
           ),

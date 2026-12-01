@@ -34,9 +34,12 @@ class WorkBuddyCheckin implements CheckinPlatform {
     if (s.isEmpty) return '凭据为空';
     // 扫码登录存的是 JSON；也兼容早期手填的裸 JWT
     if (s.startsWith('{')) {
-      final cred = WorkBuddyCredential.parse(s);
-      if (cred.accessToken.isEmpty) return '凭据里没有 accessToken';
-      return null;
+      try {
+        final cred = WorkBuddyCredential.parse(s);
+        return cred.accessToken.isEmpty ? '凭据里没有 accessToken' : null;
+      } on ProviderError catch (e) {
+        return e.userHint;
+      }
     }
     final jwt = decodeJwt(s);
     if (jwt == null) return '不是有效的凭据，请用「扫码登录」重新授权';
@@ -78,11 +81,10 @@ class WorkBuddyCheckin implements CheckinPlatform {
     String secret, {
     bool Function()? isCancelled,
   }) async {
-    final cred = WorkBuddyCredential.parse(secret);
-    final headers = _headers(cred);
-    final base = 'https://${cred.domain}';
-
     try {
+      final cred = WorkBuddyCredential.parse(secret);
+      final headers = _headers(cred);
+      final base = 'https://${cred.domain}';
       // 1) 先探：今日已签就不发领取请求
       final st = await postJson(
         dio,
@@ -90,15 +92,19 @@ class WorkBuddyCheckin implements CheckinPlatform {
         headers: headers,
         isCancelled: isCancelled,
       );
-      if (httpStatus(st) == 401) throw const AuthExpired();
-      final sd = (httpStatus(st) == 200 && bizCode(st) == 0)
-          ? (st['data'] as Map?)?.cast<String, dynamic>()
-          : null;
-      final streak = (sd?['streak_days'] as num?)?.toInt() ?? 0;
-      final dailyCredit = (sd?['daily_credit'] as num?)?.toDouble();
+      if (bizCode(st) == 1001) throw const AuthExpired();
+      final sd = st['data'];
+      if (httpStatus(st) != 200 || bizCode(st) != 0 || sd is! Map) {
+        return const CheckinResult(CheckinStatus.failed, message: '未能确认今日签到状态，未发送领取请求');
+      }
+      final checked = sd['today_checked_in'] ?? sd['checked_in'];
+      if (checked is! bool) {
+        return const CheckinResult(CheckinStatus.failed, message: '签到状态未知，未发送领取请求');
+      }
+      final streak = int.tryParse('${sd['streak_days']}') ?? 0;
+      final dailyCredit = double.tryParse('${sd['daily_credit']}');
 
-      if (sd != null &&
-          (sd['today_checked_in'] == true || sd['checked_in'] == true)) {
+      if (checked) {
         return CheckinResult(
           CheckinStatus.already,
           message: '今日已签（连签 $streak 天）',
@@ -138,7 +144,7 @@ class WorkBuddyCheckin implements CheckinPlatform {
       }
       return CheckinResult(
         CheckinStatus.failed,
-        message: '签到失败：HTTP $status${msg.isEmpty ? '' : ' $msg'}',
+        message: '签到失败：HTTP $status，业务码 ${code ?? '未知'}',
       );
     } on ProviderError catch (e) {
       return CheckinResult(

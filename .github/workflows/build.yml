@@ -3,8 +3,16 @@ name: build-apk
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  scan:
+    uses: ./.github/workflows/secret-scan.yml
   build:
+    needs: scan
+    env:
+      SIGNER_SHA256: eace0884e02a343655477fe46fc2b90772f16583e75181cf3054448ea75250e5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,10 +36,13 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
           mkdir -p "$HOME/.android"
-          echo "$KS_B64" | base64 -d > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -alias androiddebugkey 2>/dev/null | grep SHA256: || true
+          set -euo pipefail
+          umask 077
+          : "${KS_B64:?Missing signing keystore}"
+          printf '%s' "$KS_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          fingerprint=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          test "$fingerprint" = "$SIGNER_SHA256"
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -74,7 +85,7 @@ jobs:
 
       - name: Analyze & test
         run: |
-          flutter analyze --no-fatal-infos || true
+          flutter analyze --no-fatal-infos
           flutter test
 
       - name: Show signing certificate
@@ -92,11 +103,12 @@ jobs:
       - name: Show APK signature
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
-          if command -v apksigner >/dev/null 2>&1; then
-            apksigner verify --print-certs "$APK" | head -5
-          else
-            echo "apksigner not found in PATH"
-          fi
+          set -euo pipefail
+          signer=$(printf '%s\n' "${ANDROID_HOME:?}"/build-tools/*/apksigner | sort -V | tail -1)
+          test -x "$signer"
+          certs=$("$signer" verify --print-certs "$APK")
+          actual=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' <<< "$certs")
+          test "${actual,,}" = "$SIGNER_SHA256"
 
       - uses: actions/upload-artifact@v4
         with:

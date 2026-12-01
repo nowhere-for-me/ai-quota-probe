@@ -56,7 +56,8 @@ class OpenRouterProvider implements QuotaProvider {
     final total = parseNumber(data['total_credits']);
     final usage = parseNumber(data['total_usage']);
     if (total == null) throw const ParseFailed('total_credits 缺失');
-    final used = usage ?? 0;
+    if (usage == null) throw const ParseFailed('total_usage 缺失或无效');
+    final used = usage;
     return [
       QuotaWindow(
         id: '${accountId}_credits',
@@ -77,7 +78,8 @@ class OpenRouterProvider implements QuotaProvider {
   static List<QuotaWindow> parseKey(Map<String, dynamic> json, String accountId) {
     final data = json['data'];
     if (data is! Map) throw const ParseFailed('data 缺失');
-    final used = parseNumber(data['usage']) ?? 0;
+    final used = parseNumber(data['usage']);
+    if (used == null) throw const ParseFailed('usage 缺失或无效');
     final limit = parseNumber(data['limit']); // 免费 key 可能没有上限
     return [
       QuotaWindow(
