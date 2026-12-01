@@ -31,7 +31,13 @@ class Repository implements Repo {
 
   @override
   Future<void> saveAccount(Account a) async {
-    await db.insert('account', a.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    // SQLite REPLACE deletes the old parent and cascades to quota_window.
+    // Updating refresh status must retain the windows that own our history UI.
+    await db.transaction((txn) async {
+      final values = a.toMap();
+      final count = await txn.update('account', values, where: 'id = ?', whereArgs: [a.id]);
+      if (count == 0) await txn.insert('account', values);
+    });
   }
 
   @override

@@ -67,6 +67,10 @@ void main() {
     expect(ws.firstWhere((w) => w.id == 'w1').remainingRatio, isNull);
     expect(ws.firstWhere((w) => w.id == 'w2').remainingRatio, closeTo(0.2, 1e-9));
 
+    // Status writes happen after each refresh, including failed refreshes.
+    await repo.saveAccount(sampleAccount('a1').copyWith(status: 'ok'));
+    await repo.saveAccount(sampleAccount('a1').copyWith(status: 'expired'));
+    expect((await repo.windows('a1')).map((w) => w.id), containsAll(['w1', 'w2']));
     await repo.deleteAccount('a1');
     expect(await repo.allWindows(), isEmpty);
   });

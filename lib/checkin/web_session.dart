@@ -120,16 +120,18 @@ WebCheckinDecision decideFromStatus(WebFetchResult r) {
   final code = (r.body['code'] ?? r.body['error_code']);
   // 1001 = 未认证（两个平台的约定一致）
   if (code is num && code == 1001) return WebCheckinDecision.expired;
-  if (code is num && code != 0) return WebCheckinDecision.failed;
-  // WorkBuddy: data.today_checked_in / data.checked_in
-  // Trae: 顶层 checked_in
+  if (r.status < 200 || r.status >= 300 || (code != null && code != 0)) {
+    return WebCheckinDecision.failed;
+  }
+  var explicitlyUnchecked = false;
   for (final holder in [r.body, r.body['data']]) {
-    if (holder is Map &&
-        (holder['today_checked_in'] == true || holder['checked_in'] == true)) {
-      return WebCheckinDecision.already;
+    if (holder is! Map) continue;
+    for (final name in ['today_checked_in', 'checked_in']) {
+      if (holder[name] == true) return WebCheckinDecision.already;
+      if (holder[name] == false) explicitlyUnchecked = true;
     }
   }
-  return WebCheckinDecision.needClaim;
+  return explicitlyUnchecked ? WebCheckinDecision.needClaim : WebCheckinDecision.failed;
 }
 
 /// 从积分接口的返回里读「剩余 / 总量」。两个平台的字段路径不同，这里都试一遍。

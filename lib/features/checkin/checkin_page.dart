@@ -76,7 +76,7 @@ class CheckinPage extends StatelessWidget {
             Text('还没有可签到的账号', style: t.textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(
-              '添加 WorkBuddy 或 Trae 账号后，这里会出现领取按钮。',
+              '添加 WorkBuddy 账号后，可在这里手动查询并领取每日积分。',
               textAlign: TextAlign.center,
               style: t.textTheme.bodySmall,
             ),

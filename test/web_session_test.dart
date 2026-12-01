@@ -60,6 +60,16 @@ void main() {
       expect(decideFromStatus(r), WebCheckinDecision.expired);
     });
 
+    test('未知状态或失败响应不能触发领取', () {
+      for (final r in [
+        wrap(status: 200, body: {'code': 0}),
+        wrap(status: 429, body: {'checked_in': false}),
+        wrap(status: 500, body: {'code': 0, 'checked_in': false}),
+      ]) {
+        expect(decideFromStatus(parseFetchResult(r)), WebCheckinDecision.failed);
+      }
+    });
+
     test('404 → noActivity', () {
       final r = parseFetchResult(wrap(status: 404, body: {}));
       expect(decideFromStatus(r), WebCheckinDecision.noActivity);

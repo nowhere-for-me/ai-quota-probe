@@ -276,7 +276,7 @@ class _RateSheet extends StatelessWidget {
               }),
             const SizedBox(height: 8),
             Text(
-              '默认值来源：WorkBuddy 高级版 ¥140/9000 积分；Trae Pro ¥89/4000 积分。',
+              '默认单价是历史参考值，不代表当前套餐价格；可按自己的账单调整。',
               style: t.textTheme.labelSmall,
             ),
           ],

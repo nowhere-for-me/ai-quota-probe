@@ -4,7 +4,7 @@ import '../../core/models.dart';
 import '../../data/repository.dart';
 import '../../state/app_state.dart';
 import '../../widgets/motion.dart';
-import '../../widgets/sparkline.dart';
+import 'usage_panel.dart';
 
 class DetailPage extends StatefulWidget {
   const DetailPage({super.key, required this.state, required this.accountId});
@@ -21,6 +21,24 @@ class _DetailPageState extends State<DetailPage> {
   List<QuotaWindow> _windows = const [];
   Map<String, List<SnapshotPoint>> _history = const {};
   bool _loading = true;
+  bool _refreshing = false;
+  String? _selectedWindowId;
+
+  // Never present model counts or Kimi's balance breakdown as consumption.
+  List<QuotaWindow> get _series => _windows.where((w) =>
+      w.metric != 'models' && w.metric != 'balance_split' &&
+      (w.remaining != null || (_history[w.id]?.isNotEmpty ?? false))).toList();
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      await widget.state.refreshAccount(widget.accountId);
+      if (mounted) await _load();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   @override
   void initState() {
@@ -56,16 +74,15 @@ class _DetailPageState extends State<DetailPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final acc = _account;
+    final series = _series;
+    final active = series.isEmpty ? null : series.firstWhere((w) => w.id == _selectedWindowId, orElse: () => series.first);
     return Scaffold(
       appBar: AppBar(
         title: Text(acc == null ? '详情' : '${acc.label} · ${acc.platform}'),
         actions: [
           IconButton(
             tooltip: '刷新',
-            onPressed: () async {
-              await widget.state.refreshAccount(widget.accountId);
-              await _load();
-            },
+            onPressed: _loading || _refreshing ? null : _refresh,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -89,16 +106,23 @@ class _DetailPageState extends State<DetailPage> {
                         child: Text('还没有数据，点右上角刷新',
                             style: t.textTheme.bodySmall)),
                   ),
+                if (active != null) ...[
+                  if (series.length > 1)
+                    Wrap(spacing: 8, runSpacing: 4, children: [
+                      for (final w in series)
+                        ChoiceChip(label: Text('${_WindowBlock._metricName(w.metric)} · ${w.unit}'),
+                            selected: w.id == active.id,
+                            onSelected: (_) => setState(() => _selectedWindowId = w.id)),
+                    ]),
+                  UsagePanel(key: ValueKey(active.id), history: _history[active.id] ?? const [], unit: active.unit),
+                  const SizedBox(height: 16),
+                ] else if (_windows.isNotEmpty)
+                  const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('平台未提供剩余量，无法估算用量趋势。')),
+                if (_windows.isNotEmpty) _SectionTitle('额度明细'),
                 for (final w in _windows) ...[
-                  _WindowBlock(window: w, history: _history[w.id] ?? const []),
-                  const SizedBox(height: 12),
+                  _WindowBlock(window: w),
+                  const SizedBox(height: 8),
                 ],
-                const SizedBox(height: 8),
-                _SectionTitle('签到记录'),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text('签到引擎还没接入（S12）', style: t.textTheme.bodySmall),
-                ),
               ],
             ),
     );
@@ -116,8 +140,8 @@ class _DetailPageState extends State<DetailPage> {
             size: 18,
             color: acc?.status == 'ok' ? Colors.green : t.colorScheme.outline),
         const SizedBox(width: 6),
-        Text(lastText, style: t.textTheme.bodySmall),
-        const Spacer(),
+        Expanded(child: Text(lastText, style: t.textTheme.bodySmall)),
+        const SizedBox(width: 6),
         Text(_statusText(acc?.status), style: t.textTheme.labelSmall),
       ],
     );
@@ -136,15 +160,13 @@ class _DetailPageState extends State<DetailPage> {
 }
 
 class _WindowBlock extends StatelessWidget {
-  const _WindowBlock({required this.window, required this.history});
+  const _WindowBlock({required this.window});
 
   final QuotaWindow window;
-  final List<SnapshotPoint> history;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final values = history.map((h) => h.value).toList();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -192,10 +214,7 @@ class _WindowBlock extends StatelessWidget {
                   style: t.textTheme.labelSmall,
                 ),
               ),
-            const SizedBox(height: 10),
-            Text('30 天走势', style: t.textTheme.labelSmall),
-            const SizedBox(height: 4),
-            Sparkline(values: values),
+
           ],
         ),
       ),
@@ -204,7 +223,8 @@ class _WindowBlock extends StatelessWidget {
 
   static String _metricName(String m) => switch (m) {
         'balance' => '余额',
-        'credits' => '额度（美元）',
+        'credits' => '可用额度',
+        'models' => '可见模型',
         'key_usage' => 'Key 用量',
         'balance_split' => '现金 + 代金券',
         'weekly' => '每周额度',

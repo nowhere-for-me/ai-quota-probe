@@ -35,7 +35,7 @@ jobs:
       # 关键：签名 keystore 必须固定，否则每次签出来的证书都不同，
       # 新包无法覆盖旧包（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
       # keystore 存在仓库 Secret 里，每次构建解出来覆盖 ~/.android/debug.keystore，
-      # Flutter 的 release 构建默认就用这份调试签名。
+      # 最终 APK 显式使用这份证书重新签名，不依赖 Flutter 模板的默认配置。
       - name: Restore signing keystore
         env:
           KS_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
@@ -92,6 +92,7 @@ jobs:
         run: |
           flutter analyze --no-fatal-infos
           flutter test
+          node --test test/web_balance_script.test.cjs
 
       - name: Show signing certificate
         run: |
@@ -153,7 +154,11 @@ jobs:
           cp verified-apk/app-release.apk "$file"
           digest=$(sha256sum "$file" | cut -d' ' -f1)
           size=$(stat -c %s "$file")
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "聚核 $tag" --notes "修复余额重复计入、刷新状态和中转站查询；Key 格式识别不再联网。APK SHA-256: $digest"
+          notes="docs/releases/$tag.md"
+          test -s "$notes"
+          cp "$notes" "$RUNNER_TEMP/release-notes.md"
+          printf '\nAPK SHA-256: `%s`\n' "$digest" >> "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "聚核 $tag" --notes-file "$RUNNER_TEMP/release-notes.md"
           gh release upload "$tag" "$file"
           gh release view "$tag" --json assets | jq -e --arg name "$file" --argjson size "$size" '.assets | any(.name == $name and .size == $size and .state == "uploaded")'
           gh release download "$tag" --pattern "$file" --dir roundtrip
