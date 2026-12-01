@@ -41,8 +41,13 @@ class ParseFailed extends ProviderError {
 }
 
 /// 超时 / DNS / 断网。
+///
+/// [retryable] 区分两种失败：连不上（可以立刻重试）与「连上了但响应太慢」
+/// （重试只会让用户多等一个超时周期）。
 class NetworkError extends ProviderError {
-  const NetworkError([super.message = 'network error']);
+  const NetworkError([super.message = 'network error', this.retryable = true]);
+
+  final bool retryable;
 
   @override
   String get userHint => '网络异常，显示的是上次的数据';

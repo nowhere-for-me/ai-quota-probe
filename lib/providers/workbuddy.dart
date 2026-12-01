@@ -51,7 +51,7 @@ class WorkBuddyProvider implements QuotaProvider {
         },
         responseType: ResponseType.json,
         validateStatus: (_) => true,
-        receiveTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 35),
       ),
     );
 

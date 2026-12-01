@@ -398,7 +398,7 @@ class AppState extends ChangeNotifier {
         return await provider.fetch(ctx);
       } on ProviderError catch (e) {
         lastError = e;
-        final retriable = e is NetworkError;
+        final retriable = e is NetworkError && e.retryable;
         if (!retriable || i == attempts - 1) rethrow;
         _log(acc,
             ok: false,

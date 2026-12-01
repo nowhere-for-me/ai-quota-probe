@@ -65,10 +65,12 @@ class ProviderRegistry {
 ProviderError translateDioError(DioException e) {
   switch (e.type) {
     case DioExceptionType.connectionTimeout:
-    case DioExceptionType.receiveTimeout:
     case DioExceptionType.sendTimeout:
     case DioExceptionType.connectionError:
       return const NetworkError();
+    case DioExceptionType.receiveTimeout:
+      // 已经连上了，只是响应慢；再重试只会多等一个超时周期
+      return const NetworkError('响应超时', false);
     case DioExceptionType.badResponse:
       return errorForStatus(e.response?.statusCode);
     default:
